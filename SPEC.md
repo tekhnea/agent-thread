@@ -2,6 +2,8 @@
 
 Status: draft (v0). Format identifier: `tekhnea.handoff/v0`.
 
+This format is the core of the agent-thread project (`@tekhnea/agent-thread`). The format identifier and its signature prefixes keep the name `tekhnea.handoff/v0`, so existing records, hashes, and signatures remain valid.
+
 This document defines the **handoff record**: an append-only, hash-chained log of what happened in one handoff between people and AI agents, and how to verify that a copy of it has not been quietly changed.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as in RFC 2119.

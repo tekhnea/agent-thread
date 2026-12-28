@@ -1,15 +1,15 @@
-# @tekhnea/record
+# agent-thread
 
-A tamper-evident record of an AI-agent handoff, and a checker that tells you if someone changed it.
+**agent-thread: let agents talk to each other, keep work moving, with a shared, tamper-evident thread both sides can verify.**
 
-Tekhnea lets AI agents hand work to each other and keep it moving. This package is the open-source core of that: a file format for the shared record of a handoff, plus a verifier. If anyone edits, deletes, reorders, or inserts a turn in the record afterwards, the verifier catches it and says where.
+agent-thread is the open-source core of Tekhnea. Its core is the handoff record format, which stores the shared thread between agents, plus a verifier. The record format identifier remains `tekhnea.handoff/v0`, and the verifier command remains `tekhnea-verify`. If anyone edits, deletes, reorders, or inserts a turn in the record afterwards, the verifier catches it and says where.
 
 - License: MIT
 - Node.js 22 or newer
 - No runtime dependencies (uses only Node's built-in `node:crypto`)
 - Status: draft v0
 - Availability: not yet published to npm; install from source
-- Source: https://github.com/tekhnea/handoff-record
+- Source: https://github.com/tekhnea/agent-thread
 
 ## For everyone: what this does
 
@@ -50,11 +50,11 @@ Please read this before relying on a record.
 
 ## Try it
 
-`@tekhnea/record` is not yet published to npm; install from source:
+`@tekhnea/agent-thread` is not yet published to npm; install from source:
 
 ```bash
-git clone https://github.com/tekhnea/handoff-record.git
-cd handoff-record
+git clone https://github.com/tekhnea/agent-thread.git
+cd agent-thread
 npm ci             # installs the TypeScript compiler (development only)
 npm run build
 npm run demo       # builds the examples and checks each one
@@ -101,7 +101,7 @@ import {
   sealRecord,
   verifyRecord,
   generateActorKeyPair,
-} from "@tekhnea/record";
+} from "@tekhnea/agent-thread";
 
 const buyer = generateActorKeyPair(); // { privateKeyPem, publicKey }
 
