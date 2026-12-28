@@ -1,0 +1,21 @@
+{
+  "warning": "DEMO-ONLY THROWAWAY KEYS. These private keys are intentionally public and are used only to generate the example records. Never use them for anything real, and never trust signatures made with them.",
+  "keys": {
+    "northwind-buyer-agent": {
+      "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIE9E3OlD9QdRfIgicY2BJWdHd+bHi4V16k+Ke+G+FIr1\n-----END PRIVATE KEY-----\n",
+      "publicKey": "ed25519:_CrHMdYaRqkUZLLzVsRF-6WKZI8mUwHvLzJ1HKzRRm4"
+    },
+    "fabrikam-ar-agent": {
+      "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIIuEkgbmGuiXOrltnz2BbdLsuavlATE66s/Kz+gwdwUz\n-----END PRIVATE KEY-----\n",
+      "publicKey": "ed25519:gn6EFjg-GS-UbmbRsGesWdtE1xwpWx1o6mGMLQyk0kI"
+    },
+    "dana-okafor": {
+      "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIOFoP15EYyR73iCjsClV/Gj2rwRDxA+21XEBwmK42EWQ\n-----END PRIVATE KEY-----\n",
+      "publicKey": "ed25519:4hHQSUpmZg-RtvrqZ-Wn1Q3eYhQSeWTnpKYlye4CLkM"
+    },
+    "sam-reyes": {
+      "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIHa407S7kTWTTjnnxVr81pt9wasmywnnnegl9AbsgkWq\n-----END PRIVATE KEY-----\n",
+      "publicKey": "ed25519:jttTmPmhoD_x6D0cTIzgI9Tm9j5wRyE31v56n4f-NDc"
+    }
+  }
+}

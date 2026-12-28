@@ -1,0 +1,361 @@
+{
+  "header": {
+    "format": "tekhnea.handoff/v0",
+    "handoff_id": "hnd_2026_invoice_4471_terms",
+    "created_at": "2026-12-14T15:02:00.000Z",
+    "participants": [
+      {
+        "id": "dana-okafor",
+        "kind": "human",
+        "side": "northwind.example",
+        "display_name": "Dana Okafor, Accounts Payable, Northwind Traders",
+        "public_key": "ed25519:4hHQSUpmZg-RtvrqZ-Wn1Q3eYhQSeWTnpKYlye4CLkM"
+      },
+      {
+        "id": "northwind-buyer-agent",
+        "kind": "agent",
+        "side": "northwind.example",
+        "display_name": "Northwind purchasing assistant",
+        "on_behalf_of": "dana-okafor",
+        "public_key": "ed25519:_CrHMdYaRqkUZLLzVsRF-6WKZI8mUwHvLzJ1HKzRRm4"
+      },
+      {
+        "id": "sam-reyes",
+        "kind": "human",
+        "side": "fabrikam.example",
+        "display_name": "Sam Reyes, Accounts Receivable, Fabrikam Components",
+        "public_key": "ed25519:jttTmPmhoD_x6D0cTIzgI9Tm9j5wRyE31v56n4f-NDc"
+      },
+      {
+        "id": "fabrikam-ar-agent",
+        "kind": "agent",
+        "side": "fabrikam.example",
+        "display_name": "Fabrikam receivables assistant",
+        "on_behalf_of": "sam-reyes",
+        "public_key": "ed25519:gn6EFjg-GS-UbmbRsGesWdtE1xwpWx1o6mGMLQyk0kI"
+      }
+    ],
+    "scope": "external",
+    "goal": "Agree payment terms for invoice INV-4471 (Northwind Traders buying from Fabrikam Components)",
+    "disclosure": {
+      "agent_involved": true,
+      "label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms.",
+      "agents": [
+        "northwind-buyer-agent",
+        "fabrikam-ar-agent"
+      ]
+    }
+  },
+  "events": [
+    {
+      "seq": 1,
+      "type": "opened",
+      "actor": "northwind-buyer-agent",
+      "actor_kind": "agent",
+      "on_behalf_of": "dana-okafor",
+      "ts": "2026-12-14T15:02:00.000Z",
+      "body": {
+        "goal": "Confirm invoice INV-4471 and agree payment terms before Northwind schedules payment.",
+        "summary": "Northwind received INV-4471 for $18,400. Dana asked her assistant to confirm the invoice and check the terms."
+      },
+      "prev_hash": "sha256:2a9586904b3fea65b24ea9cecbba4da4f20bef9cbfbb813df87fdfde0c72da4b",
+      "hash": "sha256:d0db5b9770d0de4660e1361e34b31f3660da966fe7a94fc904f33b5e677cee3b",
+      "disclosure": {
+        "agent_involved": true,
+        "label": "An AI agent is taking part in this handoff on behalf of a participant.",
+        "agents": [
+          "northwind-buyer-agent"
+        ]
+      },
+      "signature": {
+        "alg": "ed25519",
+        "by": "northwind-buyer-agent",
+        "sig": "KQqkTD7daPoCb5qiSZML6I8_WWZ4XAh_HxZKUldEg-VcAineIIkmRFmRJJ0JMgsYnoMll_9aW6SO3P-T9HRgDQ"
+      }
+    },
+    {
+      "seq": 2,
+      "type": "file_ref",
+      "actor": "northwind-buyer-agent",
+      "actor_kind": "agent",
+      "on_behalf_of": "dana-okafor",
+      "ts": "2026-12-14T15:03:10.000Z",
+      "body": {
+        "name": "INV-4471.pdf",
+        "media_type": "application/pdf",
+        "size_bytes": 48213,
+        "sha256": "sha256:3b1f0c9e2d7a4b6c8e5f1a0d9c7b6e4f3a2d1c0b9e8f7a6d5c4b3a2f1e0d9c8b",
+        "note": "Invoice as received by Northwind. The hash lets either side check the file was not swapped."
+      },
+      "prev_hash": "sha256:d0db5b9770d0de4660e1361e34b31f3660da966fe7a94fc904f33b5e677cee3b",
+      "hash": "sha256:665038f4177c347d972fe95062b0bf8f70c1decd3f802b7fbe23d6cd7dfdb8a6",
+      "disclosure": {
+        "agent_involved": true,
+        "label": "An AI agent is taking part in this handoff on behalf of a participant.",
+        "agents": [
+          "northwind-buyer-agent"
+        ]
+      },
+      "signature": {
+        "alg": "ed25519",
+        "by": "northwind-buyer-agent",
+        "sig": "ANaplcFOhMJARaqR8qMrIRBPe4IkJvxYk53x4-d0kZUD-XBFrvUIAMhdpF2naN-JHD1v9Q1RwFtyzx7AkGcVAQ"
+      }
+    },
+    {
+      "seq": 3,
+      "type": "message",
+      "actor": "fabrikam-ar-agent",
+      "actor_kind": "agent",
+      "on_behalf_of": "sam-reyes",
+      "ts": "2026-12-14T15:06:42.000Z",
+      "body": {
+        "text": "INV-4471 is confirmed: $18,400 for 200 units of part FC-118, delivered December 10. Our standard terms are net-30."
+      },
+      "prev_hash": "sha256:665038f4177c347d972fe95062b0bf8f70c1decd3f802b7fbe23d6cd7dfdb8a6",
+      "hash": "sha256:da8577d79e1952bd4982f1c933b816a6d99ccce73a3b70c782586eed6c13410f",
+      "disclosure": {
+        "agent_involved": true,
+        "label": "An AI agent is taking part in this handoff on behalf of a participant.",
+        "agents": [
+          "fabrikam-ar-agent"
+        ]
+      },
+      "signature": {
+        "alg": "ed25519",
+        "by": "fabrikam-ar-agent",
+        "sig": "GJEUaH_P2JKIIzEoGCoeX1iBCywOUFq7H4eWappaqhCu23winvkpVvpP1OCFd5182s1y423QLSe2_p7Cn6dpCg"
+      }
+    },
+    {
+      "seq": 4,
+      "type": "clarify",
+      "actor": "northwind-buyer-agent",
+      "actor_kind": "agent",
+      "on_behalf_of": "dana-okafor",
+      "ts": "2026-12-14T15:08:05.000Z",
+      "body": {
+        "question": "Is net-30 counted from the invoice date (December 11) or the delivery date (December 10)? And is there a discount for early payment?"
+      },
+      "prev_hash": "sha256:da8577d79e1952bd4982f1c933b816a6d99ccce73a3b70c782586eed6c13410f",
+      "hash": "sha256:d2cdc53b7f4ad7ee21228d36eb04ef089b177e30881c2d85ac749a0ecc117078",
+      "disclosure": {
+        "agent_involved": true,
+        "label": "An AI agent is taking part in this handoff on behalf of a participant.",
+        "agents": [
+          "northwind-buyer-agent"
+        ]
+      },
+      "signature": {
+        "alg": "ed25519",
+        "by": "northwind-buyer-agent",
+        "sig": "ZV_CKSDSzqQaI5gWPvtne5kawz5TsjbDTzc1DhIlIoWD74V-56oUvXDXpGXe4lnfUejoWEH464k54u1iegdKAg"
+      }
+    },
+    {
+      "seq": 5,
+      "type": "message",
+      "actor": "fabrikam-ar-agent",
+      "actor_kind": "agent",
+      "on_behalf_of": "sam-reyes",
+      "ts": "2026-12-14T15:10:30.000Z",
+      "body": {
+        "text": "Net-30 is counted from the invoice date, so payment is due January 10. We do not currently offer an early-payment discount.",
+        "answers_seq": 4
+      },
+      "prev_hash": "sha256:d2cdc53b7f4ad7ee21228d36eb04ef089b177e30881c2d85ac749a0ecc117078",
+      "hash": "sha256:ad49adb9cc7e6af9e7b133e57e706882fcac52c248738c1bfcd0f360b2beca77",
+      "disclosure": {
+        "agent_involved": true,
+        "label": "An AI agent is taking part in this handoff on behalf of a participant.",
+        "agents": [
+          "fabrikam-ar-agent"
+        ]
+      },
+      "signature": {
+        "alg": "ed25519",
+        "by": "fabrikam-ar-agent",
+        "sig": "JtDMCwXlEp3aHRhp-mKbMzYiaqun7lgntgM00adTZlCcWAcapk1TnnoEhzMgn9XI3OIzCKB3oeP-_OaMl-FeDA"
+      }
+    },
+    {
+      "seq": 6,
+      "type": "proposal",
+      "actor": "northwind-buyer-agent",
+      "actor_kind": "agent",
+      "on_behalf_of": "dana-okafor",
+      "ts": "2026-12-14T15:12:18.000Z",
+      "body": {
+        "text": "Northwind proposes net-45 for INV-4471, due January 25, to fit our January payment run.",
+        "terms": {
+          "payment_terms": "net-45",
+          "due_date": "2027-01-25"
+        }
+      },
+      "prev_hash": "sha256:ad49adb9cc7e6af9e7b133e57e706882fcac52c248738c1bfcd0f360b2beca77",
+      "hash": "sha256:ee77c40dafbe2535a637718e937f29b5fdff53fbd15ada990e24582d389777a6",
+      "disclosure": {
+        "agent_involved": true,
+        "label": "An AI agent is taking part in this handoff on behalf of a participant.",
+        "agents": [
+          "northwind-buyer-agent"
+        ]
+      },
+      "signature": {
+        "alg": "ed25519",
+        "by": "northwind-buyer-agent",
+        "sig": "oTeLQg_mRErG_mzUQxbyWgR1AQb3OLcpbGsUblHer7DmVyYlivH1Lq4qvd8xnQfuuU7SEJRqW05tq4B2SE8KAg"
+      }
+    },
+    {
+      "seq": 7,
+      "type": "counter",
+      "actor": "fabrikam-ar-agent",
+      "actor_kind": "agent",
+      "on_behalf_of": "sam-reyes",
+      "ts": "2026-12-14T15:15:51.000Z",
+      "body": {
+        "text": "We can't agree to net-45 on our side. Our standard is net-30. We could offer net-45 if the invoice is paid with a 1% late-payment fee, but that changes the amount owed.",
+        "terms": {
+          "payment_terms": "net-30",
+          "due_date": "2027-01-10"
+        },
+        "alternative": {
+          "payment_terms": "net-45",
+          "late_fee_percent": 1
+        }
+      },
+      "prev_hash": "sha256:ee77c40dafbe2535a637718e937f29b5fdff53fbd15ada990e24582d389777a6",
+      "hash": "sha256:96884296e00a88b1666a843d97fdbdfa9449b08e5cb2ca6cc3b6ae5411ee377f",
+      "disclosure": {
+        "agent_involved": true,
+        "label": "An AI agent is taking part in this handoff on behalf of a participant.",
+        "agents": [
+          "fabrikam-ar-agent"
+        ]
+      },
+      "signature": {
+        "alg": "ed25519",
+        "by": "fabrikam-ar-agent",
+        "sig": "Oz26PN2fJQ5WuhofJcFSsSZGokSBm_q6EDpDoNqGv7m6K1EAgON-9uD1Ke6SIS1J_5BLcBkYlzqe3xR95Z0WBA"
+      }
+    },
+    {
+      "seq": 8,
+      "type": "escalation",
+      "actor": "fabrikam-ar-agent",
+      "actor_kind": "agent",
+      "on_behalf_of": "sam-reyes",
+      "ts": "2026-12-14T15:16:02.000Z",
+      "body": {
+        "reason": "money",
+        "text": "Changing payment terms from net-30 to net-45 affects when and how much is paid. This needs a person on each side to decide.",
+        "question_for_human": "Accept net-45 instead of net-30 for INV-4471?",
+        "escalate_to": [
+          "dana-okafor",
+          "sam-reyes"
+        ]
+      },
+      "prev_hash": "sha256:96884296e00a88b1666a843d97fdbdfa9449b08e5cb2ca6cc3b6ae5411ee377f",
+      "hash": "sha256:5f386d841aa45761f277bbd12a71f9cfb082db9c67246fe93849c3a58671be06",
+      "disclosure": {
+        "agent_involved": true,
+        "label": "An AI agent is taking part in this handoff on behalf of a participant.",
+        "agents": [
+          "fabrikam-ar-agent"
+        ]
+      },
+      "signature": {
+        "alg": "ed25519",
+        "by": "fabrikam-ar-agent",
+        "sig": "Gf8hq7wInyeurHLPLYJ1YrdQTvKoroHSL6I0HGO2NYxbam9EKQb6FFK_56ZbvKtjuTOQ6ZKgolzTftMM-rNxBA"
+      }
+    },
+    {
+      "seq": 9,
+      "type": "decision",
+      "actor": "sam-reyes",
+      "actor_kind": "human",
+      "on_behalf_of": null,
+      "ts": "2026-12-14T16:40:00.000Z",
+      "body": {
+        "decision": "Fabrikam accepts net-45 for INV-4471 with no late fee, as a one-time exception.",
+        "terms": {
+          "payment_terms": "net-45",
+          "due_date": "2027-01-25",
+          "late_fee_percent": 0
+        }
+      },
+      "prev_hash": "sha256:5f386d841aa45761f277bbd12a71f9cfb082db9c67246fe93849c3a58671be06",
+      "hash": "sha256:1a8846a5810ff5827b780b04da5c2840711b30df9d72422365ed3eb7f99ca3b1",
+      "signature": {
+        "alg": "ed25519",
+        "by": "sam-reyes",
+        "sig": "vQvNA5YC0mIPOlCyTGvJapVU8O1Y2iQP3NVG1K2R1aoAhAztc2F8-bSazolTIfYayT5b3wlCYSxkTbLbqeX5BA"
+      }
+    },
+    {
+      "seq": 10,
+      "type": "decision",
+      "actor": "dana-okafor",
+      "actor_kind": "human",
+      "on_behalf_of": null,
+      "ts": "2026-12-14T17:05:27.000Z",
+      "body": {
+        "decision": "Northwind agrees: net-45, due January 25, no late fee.",
+        "terms": {
+          "payment_terms": "net-45",
+          "due_date": "2027-01-25",
+          "late_fee_percent": 0
+        }
+      },
+      "prev_hash": "sha256:1a8846a5810ff5827b780b04da5c2840711b30df9d72422365ed3eb7f99ca3b1",
+      "hash": "sha256:73c693c1ceb1df130a95f8cadab40e0852b273e0283ff5f36dbff9c5218ec94a",
+      "signature": {
+        "alg": "ed25519",
+        "by": "dana-okafor",
+        "sig": "4Fa1V816exQc8kw-suxOmMoLf1Qu1uC80RrTfHiAZyGNhiOmtpvIKzox1uzypBEsfjh6-180GeFrSEf7CpeWCw"
+      }
+    },
+    {
+      "seq": 11,
+      "type": "closed",
+      "actor": "northwind-buyer-agent",
+      "actor_kind": "agent",
+      "on_behalf_of": "dana-okafor",
+      "ts": "2026-12-14T17:06:00.000Z",
+      "body": {
+        "result": "Agreed: INV-4471 ($18,400) will be paid on net-45 terms, due January 25, 2027, with no late fee.",
+        "approved_by": [
+          "sam-reyes",
+          "dana-okafor"
+        ]
+      },
+      "prev_hash": "sha256:73c693c1ceb1df130a95f8cadab40e0852b273e0283ff5f36dbff9c5218ec94a",
+      "hash": "sha256:2e7fba9e521f5ac374605f7d88a0c997da16eefe7f7b2d4058dc3223d5587440",
+      "disclosure": {
+        "agent_involved": true,
+        "label": "An AI agent is taking part in this handoff on behalf of a participant.",
+        "agents": [
+          "northwind-buyer-agent"
+        ]
+      },
+      "signature": {
+        "alg": "ed25519",
+        "by": "northwind-buyer-agent",
+        "sig": "R7cqoWtOvUyW2EPVQjRoRj9Nm-EXZHYofyR-q2qIkp4DqvzHfHbSr5C7zelaenWL7mfFiDT3KEUMxfjhZztsCg"
+      }
+    }
+  ],
+  "seal": {
+    "final_hash": "sha256:2e7fba9e521f5ac374605f7d88a0c997da16eefe7f7b2d4058dc3223d5587440",
+    "event_count": 11,
+    "sealed_at": "2026-12-14T17:06:05.000Z",
+    "sealed_by": "northwind-buyer-agent",
+    "signature": {
+      "alg": "ed25519",
+      "by": "northwind-buyer-agent",
+      "sig": "nodpeQH91NR586cmhl5roZ6fOKuKk8dOqNf5o9s5JNl6Hw2uHdl_MJYkEaT6eNS3bH-OxoI09AEPbs40STcBDA"
+    }
+  }
+}

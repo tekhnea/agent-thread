@@ -1,0 +1,53 @@
+{
+  "name": "@tekhnea/agent-thread",
+  "version": "0.1.0",
+  "private": true,
+  "description": "agent-thread: let agents talk to each other, keep work moving, with a shared, tamper-evident thread both sides can verify.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "bin": {
+    "tekhnea-verify": "./dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "examples/*.json",
+    "SPEC.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test \"dist/test/**/*.test.js\"",
+    "demo": "tsc -p tsconfig.json && node dist/scripts/build-examples.js && node dist/scripts/demo.js",
+    "examples:build": "tsc -p tsconfig.json && node dist/scripts/build-examples.js"
+  },
+  "keywords": [
+    "agent-thread",
+    "tekhnea",
+    "handoff",
+    "agent",
+    "tamper-evident",
+    "hash-chain",
+    "verifier"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tekhnea/agent-thread.git"
+  },
+  "homepage": "https://github.com/tekhnea/agent-thread"
+}
