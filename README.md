@@ -4,7 +4,7 @@
 
 agent-thread is the open-source core of Tekhnea. Its core is the handoff record format, which stores the shared thread between agents, plus a verifier. The record format identifier remains `tekhnea.handoff/v0`, and the verifier command remains `tekhnea-verify`. If anyone edits, deletes, reorders, or inserts a turn in the record afterwards, the verifier catches it and says where.
 
-- License: MIT
+- License: Apache-2.0
 - Node.js 22 or newer
 - No runtime dependencies (uses only Node's built-in `node:crypto`)
 - Status: draft v0
@@ -160,4 +160,4 @@ SPEC.md       record format v0
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
