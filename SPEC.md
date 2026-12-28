@@ -1,0 +1,232 @@
+# Tekhnea handoff record, version 0
+
+Status: draft (v0). Format identifier: `tekhnea.handoff/v0`.
+
+This document defines the **handoff record**: an append-only, hash-chained log of what happened in one handoff between people and AI agents, and how to verify that a copy of it has not been quietly changed.
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as in RFC 2119.
+
+## 1. Overview
+
+A record is a JSON object:
+
+```json
+{
+  "header": { ... },
+  "events": [ ... ],
+  "seal":   { ... }
+}
+```
+
+- `header` (required): who is in the handoff, which sides they belong to, and whether an agent is involved.
+- `events` (required): the append-only list of things that happened, in order. MAY be empty.
+- `seal` (optional): a statement of the final hash and the number of events, optionally signed. Lets a verifier detect events removed from, or added to, the end.
+
+Each event contains the hash of the event before it (`prev_hash`), so any change to an earlier event breaks the link. The first event links to the header.
+
+## 2. Header
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `format` | string | yes | MUST be `"tekhnea.handoff/v0"`. |
+| `handoff_id` | string | yes | Identifier of the handoff, unique within the system that created it. |
+| `created_at` | string | yes | RFC 3339 timestamp. |
+| `participants` | array | yes | Non-empty list of participants (below). |
+| `scope` | `"internal"` \| `"external"` | no | Whether the handoff stays within one side or crosses to another party. If omitted, the scope is **external** when the participants belong to more than one distinct `side`, otherwise **internal**. |
+| `disclosure` | object | conditional | Agent-involvement label (section 6). REQUIRED when the effective scope is external and any participant is an agent. |
+| `goal` | string | no | What the handoff is for. Mirrors the hosted app's handoff goal. |
+
+Participant:
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string | yes | Unique within the record. |
+| `kind` | `"human"` \| `"agent"` | yes | Whether this participant is a person or an AI agent. |
+| `side` | string | yes | The organization or party this participant belongs to, e.g. a domain like `"northwind.example"`. Two participants with different `side` values are on different sides, which makes the handoff external. |
+| `display_name` | string | no | Human-readable name. |
+| `on_behalf_of` | string | no | For agents: the participant id (or name) of the person or organization the agent acts for. |
+| `public_key` | string | no | Ed25519 public key: `"ed25519:"` followed by the base64url encoding (no padding) of the 32 raw key bytes. |
+
+Other header or participant fields are allowed as extensions. They are covered by the header hash.
+
+## 3. Events
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `seq` | integer | yes | Position in the record, starting at 1 and increasing by 1 for each event. |
+| `type` | string | yes | Event type, matching `^[a-z][a-z0-9_]*$`. |
+| `actor` | string | yes | Participant id of who did this. MUST be listed in `header.participants`. |
+| `actor_kind` | `"human"` \| `"agent"` | yes | MUST equal the `kind` of `actor` in the header. |
+| `on_behalf_of` | string \| null | yes | Who the actor acts for, or `null`. |
+| `ts` | string | yes | RFC 3339 timestamp of when it happened. |
+| `body` | any JSON value | yes | Content of the event. Its shape depends on `type` (section 3.2). |
+| `disclosure` | object | no | Per-event agent-involvement label (section 6). |
+| `prev_hash` | hash | yes | Hash of the previous event, or the header hash for `seq` 1. |
+| `hash` | hash | yes | Hash of this event (section 5). |
+| `signature` | object | no | Ed25519 signature by the actor (section 7). |
+
+A **hash** is the string `"sha256:"` followed by 64 lowercase hexadecimal characters.
+
+Other event fields are allowed as extensions and are covered by the event hash.
+
+### 3.1 Event types
+
+| Type | Meaning | Typical body fields |
+|---|---|---|
+| `opened` | The handoff was started. SHOULD be the first event. | `goal`, `summary` |
+| `message` | A message, answer, note or summary posted in the handoff. | `text`, `summary`, `note`, `answers_seq` |
+| `clarify` | A question asking for clarification. | `question` |
+| `proposal` | A proposed outcome or terms. | `text`, `terms` |
+| `counter` | A counter-proposal in reply to a proposal. | `text`, `terms` |
+| `decision` | A decision or approval. Decisions that bind a party SHOULD be made by a `human` actor. | `decision`, `terms` |
+| `escalation` | The work is handed to a person because it crossed a boundary. | `reason` (required), `text`, `question_for_human`, `escalate_to` |
+| `file_ref` | A reference to a file shared in the handoff. | `name`, `media_type`, `size_bytes`, `sha256` |
+| `closed` | The handoff ended. | `result`, `approved_by` |
+
+Any other type matching the pattern is an **extension type**. Verifiers MUST accept extension types and check them like any other event.
+
+An `escalation` event's `body` MUST be an object whose `reason` is one of:
+
+- `"money"`: the step involves money, price, or payment terms.
+- `"legal"`: the step involves legal terms, contracts, or compliance.
+- `"low_confidence"`: the agent is not confident enough to continue on its own.
+- `"human_request"`: a person asked to be involved.
+
+### 3.2 Mapping from the hosted Tekhnea app
+
+The hosted app stores a handoff's goal, summaries, notes, files, questions, answers, decisions and results, plus an activity record of who did what and when. These map onto v0 as follows:
+
+| Hosted app item | Record v0 |
+|---|---|
+| Goal | `header.goal` and/or `opened` body `goal` |
+| Summary, note | `message` with body `summary` / `note` |
+| File | `file_ref` with `name`, `sha256`, etc. |
+| Question | `clarify` with body `question` |
+| Answer | `message` with body `text` and `answers_seq` pointing at the question |
+| Decision | `decision` |
+| Result | `closed` with body `result` |
+| Activity record (who did what and when) | Every event: `actor`, `actor_kind`, `on_behalf_of`, `type`, `ts` |
+
+The exact field names used inside `body` are conventions, not requirements, except `escalation.body.reason`.
+
+## 4. Canonical JSON
+
+Hashes are computed over a canonical JSON encoding so that two implementations produce the same bytes for the same data. Tekhnea Canonical JSON follows RFC 8785 (JSON Canonicalization Scheme, JCS) with the restrictions below.
+
+1. **Objects**: `{`, then each member as `key ":" value`, separated by `","`, then `}`. Members are sorted by key, comparing keys as sequences of UTF-16 code units (the order of JavaScript's default string comparison `<`). Keys are serialized as JSON strings.
+2. **Arrays**: `[`, elements in their original order separated by `","`, `]`.
+3. **No whitespace** anywhere outside strings.
+4. **Strings**: serialized as JSON strings with the shortest escapes: `\"`, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, and `\u00xx` (lowercase hex) for other control characters U+0000 to U+001F. All other characters, including non-ASCII, are emitted as-is. The result is encoded as **UTF-8**. Strings are not Unicode-normalized.
+5. **Numbers**: serialized as ECMAScript `Number::toString` does (the same as `JSON.stringify`), as RFC 8785 requires. `-0` becomes `0`.
+6. **Literals**: `true`, `false`, `null`.
+
+Restrictions (a record that breaks one is rejected as `malformed`):
+
+- `NaN` and `Infinity` are not allowed.
+- Integers whose absolute value is greater than 2^53 − 1 (9007199254740991) are not allowed, because they cannot be represented exactly as IEEE-754 doubles and different parsers may round them differently. Write large integers, such as amounts in minor units, as strings.
+- Strings containing lone surrogates are not allowed, because they have no UTF-8 encoding.
+- Object properties whose value is `undefined` are omitted (as `JSON.stringify` does). This only matters when building records in memory.
+
+**Duplicate keys.** A JSON text with duplicate object keys is rejected as `malformed`, because parsers disagree on which value wins. `JSON.parse` silently keeps the last one, so verifiers MUST parse record files with a parser that detects duplicates.
+
+## 5. Hashes and chaining
+
+- **Header hash**: `header_hash = "sha256:" + hex(SHA-256(UTF-8(canonical(header))))`. The header does not store its own hash.
+- **Event hash**: `event.hash = "sha256:" + hex(SHA-256(UTF-8(canonical(event without the "hash" and "signature" fields))))`. The signature is left out so that it can sign the hash.
+- **Genesis link**: the event with `seq` 1 MUST have `prev_hash = header_hash`.
+- **Chain link**: the event with `seq` n > 1 MUST have `prev_hash` equal to the `hash` of the event with `seq` n − 1.
+
+Because `prev_hash` is part of the hashed content, each event hash commits to everything before it.
+
+## 6. Disclosure of agent involvement
+
+A `disclosure` object has:
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `agent_involved` | boolean | yes | `true` if an AI agent takes part in, or acts in, the handoff. |
+| `label` | string | yes | Text to show to the other party, e.g. "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components." |
+| `agents` | array of participant ids | no | Which participants are agents. |
+
+- **Header disclosure** labels the whole handoff. If the effective scope is **external** and any participant has `kind: "agent"`, the header MUST contain a disclosure with `agent_involved: true` and a non-empty `label`. A verifier MUST fail such a record with `bad_header` otherwise.
+- **Event disclosure** labels a single event. Producers SHOULD add it to every event written by an agent in an external handoff, so that each message an outside party reads carries the label.
+- Because disclosure is inside the header or event, it is covered by the hashes: removing or changing the label after the fact breaks verification.
+
+The record format makes the label part of the shared record. How a product displays it is outside this specification.
+
+## 7. Signatures (optional)
+
+Signatures use **Ed25519** (RFC 8032).
+
+```json
+"signature": { "alg": "ed25519", "by": "<participant id>", "sig": "<base64url, no padding, 64 bytes>" }
+```
+
+- **Event signature**: `by` MUST equal the event's `actor`. The signed message is the UTF-8 encoding of `"tekhnea.handoff/v0 event\n" + event.hash`. The key is the `public_key` of `actor` in the header, unless the verifier is given trusted keys (section 9).
+- **Seal signature**: `by` MUST equal `seal.sealed_by`. The signed message is the UTF-8 encoding of `"tekhnea.handoff/v0 seal\n" + canonical({ final_hash, event_count, sealed_at, sealed_by })` (omitting `sealed_by` if absent).
+- The prefixes separate event signatures from seal signatures, so one can never be replayed as the other.
+
+If a signature is present it MUST verify. Events without signatures are allowed unless the verifier requires signatures.
+
+## 8. Seal
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `final_hash` | hash | yes | `hash` of the last event, or the header hash if there are no events. |
+| `event_count` | integer ≥ 0 | yes | Number of events in the record when it was sealed. |
+| `sealed_at` | string | yes | RFC 3339 timestamp. |
+| `sealed_by` | string | no | Participant id that sealed the record. Required if the seal is signed. |
+| `signature` | object | no | Seal signature (section 7). |
+
+A sealed record MUST NOT receive more events. After sealing:
+
+- fewer events than `event_count` means events were removed from the end (`truncated`);
+- more events than `event_count` means events were added after sealing (`inserted`);
+- the same count but a different final hash means the seal or the record was altered (`edited`).
+
+An unsigned seal can be recomputed by anyone who rewrites the record. A seal only anchors the record if it is signed by a key the checker trusts, or if its `final_hash` was shared through a separate channel (for example, each side keeps its own copy, or it is sent by email or published).
+
+## 9. Verification
+
+A verifier takes a record and optional inputs:
+
+- `expectedSeal`: a `final_hash` obtained independently. The record MUST be sealed with exactly this value.
+- `trustedKeys`: public keys by participant id, obtained independently. Signatures are checked against these instead of the keys in the header, and an event by a participant with a trusted key MUST be signed.
+- `requireSeal`: fail if the record is not sealed.
+- `requireSignatures`: fail if any event or the seal is unsigned.
+
+It returns `{ ok, errors, warnings, summary }`. It stops at the **first** break and reports one error `{ seq, kind, message }`. `seq` is the event number where the problem was found, or `null` for record-level problems.
+
+Procedure:
+
+1. Parse the JSON strictly (reject duplicate keys). Failure: `malformed`.
+2. Check the record shape and the header (section 2), including the external disclosure rule (section 6). Failure: `bad_header` for header problems, `malformed` for shape problems.
+3. If a seal is present, check its shape. Failure: `malformed`.
+4. Walk the events in array order. For the event at position i (1-based), the expected `seq` is i. If a seal is present, only the first `seal.event_count` events are walked; any events after that are reported in step 5.
+   1. `seq` missing or invalid: `malformed`.
+   2. `seq` > expected: if the expected number appears later in the record, `reordered`; otherwise `deleted`.
+   3. `seq` < expected: if this `seq` already appeared earlier, `inserted` (duplicate); if the expected number appears later, `reordered`; otherwise `inserted`.
+   4. Check the event's fields (section 3). Failure: `malformed`.
+   5. Recompute the event hash. Mismatch: `edited`.
+   6. Check `prev_hash`. If it does not match: if a later event correctly links to the previous hash, `inserted`; else if this is event 1, `bad_header` (the header changed); else `edited` (for example, an event was removed and the numbering rewritten).
+   7. Check the signature if present or required. Failure: `bad_signature`.
+5. Check the seal (section 8): `truncated`, `inserted`, `edited`, or `bad_signature`.
+6. If `expectedSeal` is given: `truncated` if the record is unsealed, `edited` if the seal differs.
+
+Error kinds: `edited`, `deleted`, `inserted`, `reordered`, `bad_signature`, `truncated`, `bad_header`, `malformed`.
+
+Classification is best-effort. A tamperer who changes several things at once may be reported under a different kind, but the record will still fail.
+
+## 10. Security considerations
+
+- **Hash chain alone is consistency, not authenticity.** Anyone holding a record can rebuild it from scratch with different content and recompute every hash and an unsigned seal. The result verifies. Detecting this needs signatures by keys the checker trusts, or a seal `final_hash` that was shared or stored independently.
+- **Keys in the header are claims.** A record carries the public keys it was signed with. A forger can put their own keys in the header. Signatures are only meaningful if the checker knows which keys belong to which participants (`trustedKeys`), or trusts the party that issued the record.
+- **Signatures can be stripped** from an unsigned-looking record unless signatures are required.
+- **Truncation** of an unsealed record cannot be detected from the record alone.
+- **Timestamps** are claims by the writer. The chain proves order, not wall-clock time.
+- **Content is not judged.** Verification shows the record was not changed after it was written. It does not show that what was written was true, authorized, or agreed.
+- **Files** referenced by `file_ref` are only protected if the body includes the file's hash and the file is checked against it.
+
+## 11. Future versions
+
+The format identifier carries the version. Later versions may add co-signatures by the other side, countersignatures or receipts from a neutral log, and protocol messages for the multi-turn loop. Unknown fields are preserved and hashed, so adding optional fields does not change how existing fields are verified.
