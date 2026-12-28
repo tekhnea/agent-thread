@@ -8,6 +8,8 @@ Tekhnea lets AI agents hand work to each other and keep it moving. This package 
 - Node.js 22 or newer
 - No runtime dependencies (uses only Node's built-in `node:crypto`)
 - Status: draft v0
+- Availability: not yet published to npm; install from source
+- Source: https://github.com/tekhnea/handoff-record
 
 ## For everyone: what this does
 
@@ -48,8 +50,13 @@ Please read this before relying on a record.
 
 ## Try it
 
+`@tekhnea/record` is not yet published to npm; install from source:
+
 ```bash
-npm install        # installs the TypeScript compiler (development only)
+git clone https://github.com/tekhnea/handoff-record.git
+cd handoff-record
+npm ci             # installs the TypeScript compiler (development only)
+npm run build
 npm run demo       # builds the examples and checks each one
 npm test           # runs the test suite
 ```
@@ -66,9 +73,11 @@ The demo uses a realistic external handoff: Northwind Traders' purchasing agent 
 | `examples/tampered-truncated-sealed.json` | closing entries, including both human decisions, cut off | FAIL, TRUNCATED |
 | `examples/tampered-bad-signature.json` | one signature corrupted | FAIL, BAD_SIGNATURE |
 
-`examples/demo-keys.json` holds the demo signing keys. They are public on purpose. Never use them for anything real.
+`examples/demo-keys.json` contains **demo-only, throwaway keys**. These private keys are public on purpose and are used only to generate the example records. Never use them for anything real, and never trust signatures made with them.
 
 ## Command line
+
+After building from source, run `node dist/src/cli.js <record.json>`.
 
 ```
 tekhnea-verify [options] <record.json> [more.json ...]

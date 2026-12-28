@@ -32,7 +32,7 @@ try {
     keysPath,
     JSON.stringify(
       {
-        warning: "DEMO KEYS ONLY. Generated for the examples. Never use these keys for anything real.",
+        warning: "DEMO-ONLY THROWAWAY KEYS. These private keys are intentionally public and are used only to generate the example records. Never use them for anything real, and never trust signatures made with them.",
         keys,
       },
       null,

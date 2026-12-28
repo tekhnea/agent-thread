@@ -1,6 +1,7 @@
 {
   "name": "@tekhnea/record",
   "version": "0.1.0",
+  "private": true,
   "description": "Tekhnea handoff record v0: a tamper-evident, hash-chained record of agent-to-agent handoffs, plus a verifier and the tekhnea-verify CLI.",
   "license": "MIT",
   "type": "module",
@@ -39,5 +40,13 @@
     "hash-chain",
     "verifier"
   ],
-  "devDependencies": {}
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tekhnea/handoff-record.git"
+  },
+  "homepage": "https://github.com/tekhnea/handoff-record"
 }
