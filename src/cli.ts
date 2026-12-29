@@ -78,6 +78,10 @@ function describe(result: VerifyResult, file: string): string {
 }
 
 export function main(argv: string[]): number {
+  // `npx github:tekhnea/agent-thread tekhnea-verify <file>` runs this bin and passes
+  // the command name "tekhnea-verify" through as the first argument. Drop it so that
+  // form works too. A file literally named "tekhnea-verify" can be given as ./tekhnea-verify.
+  if (argv.length > 1 && argv[0] === "tekhnea-verify") argv = argv.slice(1);
   const parsed = parseArgs(argv);
   if (typeof parsed === "string") {
     process.stderr.write(`tekhnea-verify: ${parsed}\n\n${HELP}`);

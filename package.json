@@ -22,23 +22,31 @@
   "files": [
     "dist/src",
     "examples/*.json",
+    "test-vectors",
     "SPEC.md",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "tsc -p tsconfig.build.json",
     "test": "tsc -p tsconfig.json && node --test \"dist/test/**/*.test.js\"",
-    "demo": "tsc -p tsconfig.json && node dist/scripts/build-examples.js && node dist/scripts/demo.js",
-    "examples:build": "tsc -p tsconfig.json && node dist/scripts/build-examples.js"
+    "demo": "npm run build && tsc -p tsconfig.json && node dist/scripts/build-examples.js && node dist/scripts/demo.js",
+    "examples:build": "tsc -p tsconfig.json && node dist/scripts/build-examples.js",
+    "vectors:build": "tsc -p tsconfig.json && node dist/scripts/build-test-vectors.js"
   },
   "keywords": [
     "agent-thread",
     "tekhnea",
     "handoff",
-    "agent",
+    "ai-agents",
+    "agent-to-agent",
+    "mcp",
     "tamper-evident",
+    "audit-log",
     "hash-chain",
+    "ed25519",
     "verifier"
   ],
   "devDependencies": {
@@ -49,5 +57,11 @@
     "type": "git",
     "url": "git+https://github.com/tekhnea/agent-thread.git"
   },
-  "homepage": "https://github.com/tekhnea/agent-thread"
+  "homepage": "https://tekhnea.com",
+  "bugs": {
+    "url": "https://github.com/tekhnea/agent-thread/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
