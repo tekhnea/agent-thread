@@ -144,7 +144,7 @@ node dist/src/cli.js --require-signatures --trusted-key 'dana-agent=ed25519:<pub
 
 Both options can be repeated and combined. Each participant may be listed only once. An empty, unreadable or invalid key list exits with code 2. Warnings are included in `warnings` when using `--json`.
 
-Trusted keys apply only to the participants listed. The CLI warns if other participants signed with keys taken from the record itself. Include every participant and use `--require-signatures` so that unsigned entries and an unsigned seal also fail.
+Trusted keys apply only to the participants listed. If a trusted-key id matches no participant in the record, the CLI and the viewer both warn and name that id. Such a key does not anchor the record, and the viewer does not show the record as confirmed by trusted keys. The CLI warns if other participants signed with keys taken from the record itself. Include every participant and use `--require-signatures` so that unsigned entries and an unsigned seal also fail.
 
 To try this with the published test vectors:
 

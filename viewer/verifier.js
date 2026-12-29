@@ -496,6 +496,14 @@ async function verifyRecord(input, options = {}) {
             throw e;
         }
     }
+    if (options.trustedKeys && isObj(record) && isObj(record.header) && Array.isArray(record.header.participants)) {
+        const ids = new Set(record.header.participants.map((p) => (isObj(p) ? p.id : undefined)));
+        const unmatched = Object.keys(options.trustedKeys).filter((id) => !ids.has(id));
+        if (unmatched.length > 0) {
+            ctx.warnings.push("WARNING: trusted key id(s) " + unmatched.map((id) => JSON.stringify(id)).join(", ") +
+                " match no participant in this record and were not used. Check the participant ids for typos.");
+        }
+    }
     return ctx.result();
 }
 async function verifyInner(record, options, ctx) {

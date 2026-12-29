@@ -273,6 +273,9 @@ function render(parsed: Args, trustedKeys: Record<string, string> | undefined): 
     requireSignatures: parsed.requireSignatures,
     ...(trustedKeys !== undefined ? { trustedKeys } : {}),
   });
+  for (const w of result.warnings) {
+    if (w.startsWith("WARNING: ")) process.stderr.write(w + "\n");
+  }
   if (!result.ok) {
     const e = result.errors[0]!;
     process.stderr.write(`FAIL ${file}: ${e.kind.toUpperCase()}${e.seq === null ? "" : " at event " + e.seq} (share bundle still written)\n`);

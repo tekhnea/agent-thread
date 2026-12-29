@@ -614,6 +614,14 @@ async function verifyRecord(input, options = {}) {
             throw e;
         }
     }
+    if (options.trustedKeys && isObj(record) && isObj(record.header) && Array.isArray(record.header.participants)) {
+        const ids = new Set(record.header.participants.map((p) => (isObj(p) ? p.id : undefined)));
+        const unmatched = Object.keys(options.trustedKeys).filter((id) => !ids.has(id));
+        if (unmatched.length > 0) {
+            ctx.warnings.push("WARNING: trusted key id(s) " + unmatched.map((id) => JSON.stringify(id)).join(", ") +
+                " match no participant in this record and were not used. Check the participant ids for typos.");
+        }
+    }
     return ctx.result();
 }
 async function verifyInner(record, options, ctx) {
@@ -1140,7 +1148,7 @@ root.TekhneaVerifier = { verifyRecord: verifyRecord, parseJsonStrict: parseJsonS
     var byKeys = false;
     if (anchor.trustedKeys) {
       var signed = result.summary.signed_events > 0 || result.summary.seal_signed;
-      byKeys = signed && anchor.partial.length === 0;
+      byKeys = signed && anchor.partial.length === 0 && anchor.unmatched.length === 0;
     }
     return bySeal || byKeys ? "anchored" : "unanchored";
   }
@@ -1162,10 +1170,17 @@ root.TekhneaVerifier = { verifyRecord: verifyRecord, parseJsonStrict: parseJsonS
     if (result.ok && state === "unanchored") {
       var lim = el("div", "limit", UNANCHORED_CAVEAT);
       if (anchor.trustedKeys && anchor.partial.length) lim.textContent += " No trusted key was given for " + anchor.partial.join(", ") + ".";
-      else if (anchor.trustedKeys) lim.textContent += " The trusted keys were loaded, but this record has no signatures to check against them.";
+      else if (anchor.trustedKeys && anchor.unmatched.length === 0) lim.textContent += " The trusted keys were loaded, but this record has no signatures to check against them.";
+      if (anchor.unmatched && anchor.unmatched.length) {
+        lim.textContent += " Trusted key id(s) " + anchor.unmatched.map(function (id) { return JSON.stringify(id); }).join(", ") + " match no participant in this record and were not used.";
+      }
       s.appendChild(lim);
     } else if (result.ok) {
-      s.appendChild(el("div", "limit", "Confirmed against " + anchor.used.join(" and ") + ", supplied separately from the record."));
+      var confirmed = "Confirmed against " + anchor.used.join(" and ") + ", supplied separately from the record.";
+      if (anchor.unmatched && anchor.unmatched.length) {
+        confirmed += " Trusted key id(s) " + anchor.unmatched.map(function (id) { return JSON.stringify(id); }).join(", ") + " match no participant in this record and were not used.";
+      }
+      s.appendChild(el("div", "limit", confirmed));
     }
     if (result.ok) {
       var m = result.summary;
@@ -1376,8 +1391,13 @@ root.TekhneaVerifier = { verifyRecord: verifyRecord, parseJsonStrict: parseJsonS
       record = V.parseJsonStrict(asText.replace(/^\uFEFF/, ""));
     } catch (e) { record = null; }
     anchor.partial = partialSigners(record, anchor.trustedKeys);
+    anchor.unmatched = [];
+    if (anchor.trustedKeys && isObj(record) && isObj(record.header) && Array.isArray(record.header.participants)) {
+      var participantIds = record.header.participants.filter(isObj).map(function (p) { return p.id; });
+      anchor.unmatched = Object.keys(anchor.trustedKeys).filter(function (id) { return participantIds.indexOf(id) < 0; });
+    }
     if (anchor.expectedSeal !== undefined) anchor.used.push("the seal you received separately");
-    if (anchor.trustedKeys && anchor.partial.length === 0 && (result.summary.signed_events > 0 || result.summary.seal_signed)) anchor.used.push("the trusted keys");
+    if (anchor.trustedKeys && anchor.partial.length === 0 && anchor.unmatched.length === 0 && (result.summary.signed_events > 0 || result.summary.seal_signed)) anchor.used.push("the trusted keys");
     var state = anchorState(record, result, anchor);
     $("result").classList.remove("hidden");
     renderVerdict(result, state, anchor);
