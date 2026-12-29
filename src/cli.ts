@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { renderShareBundle } from "./viewer-build.js";
 import { verifyRecord } from "./verify.js";
 import { parseJsonStrict } from "./canonical.js";
 import { decodePublicKey, encodePublicKey, isHash } from "./crypto.js";
@@ -19,6 +22,8 @@ Options:
   --require-signatures    Fail if any event or the seal is unsigned
   --trusted-keys <file>   JSON object mapping participant ids to independently obtained ed25519: public keys
   --trusted-key <id=key>  Trust one independently obtained key, e.g. dana=ed25519:... (repeatable)
+  --render                Write a standalone HTML share bundle with the record embedded
+                          to standard output (one record): tekhnea-verify --render r.json > record.html
   -h, --help              Show this help
   -v, --version           Show version
 
@@ -33,17 +38,22 @@ interface Args {
   requireSignatures: boolean;
   trustedKeyFiles: string[];
   trustedKeyArgs: [string, string][];
+  render: boolean;
   help: boolean;
   version: boolean;
 }
 
 function parseArgs(argv: string[]): Args | string {
-  const a: Args = { files: [], json: false, requireSeal: false, requireSignatures: false, trustedKeyFiles: [], trustedKeyArgs: [], help: false, version: false };
+  const a: Args = {
+    files: [], json: false, requireSeal: false, requireSignatures: false,
+    trustedKeyFiles: [], trustedKeyArgs: [], render: false, help: false, version: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--json") a.json = true;
     else if (arg === "--require-seal") a.requireSeal = true;
     else if (arg === "--require-signatures") a.requireSignatures = true;
+    else if (arg === "--render") a.render = true;
     else if (arg === "-h" || arg === "--help") a.help = true;
     else if (arg === "-v" || arg === "--version") a.version = true;
     else if (arg === "--seal" || arg.startsWith("--seal=")) {
@@ -174,6 +184,7 @@ export function main(argv: string[]): number {
     process.stderr.write(`tekhnea-verify: ${trustedKeys}\n`);
     return 2;
   }
+  if (parsed.render) return render(parsed, trustedKeys);
   let exit = 0;
   const jsonOut: unknown[] = [];
   for (const file of parsed.files) {
@@ -227,3 +238,46 @@ export function main(argv: string[]): number {
 }
 
 process.exitCode = main(process.argv.slice(2));
+
+function render(parsed: Args, trustedKeys: Record<string, string> | undefined): number {
+  if (parsed.files.length !== 1) {
+    process.stderr.write("tekhnea-verify: --render takes exactly one record file\n");
+    return 2;
+  }
+  if (parsed.json) {
+    process.stderr.write("tekhnea-verify: --render cannot be combined with --json\n");
+    return 2;
+  }
+  const file = parsed.files[0]!;
+  let bytes: Buffer;
+  try {
+    bytes = file === "-" ? readFileSync(0) : readFileSync(file);
+  } catch (e) {
+    process.stderr.write(`tekhnea-verify: cannot read ${file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}\n`);
+    return 2;
+  }
+  const here = dirname(fileURLToPath(import.meta.url));
+  let viewer: string;
+  try {
+    viewer = readFileSync(join(here, "..", "..", "viewer", "index.html"), "utf8");
+  } catch {
+    process.stderr.write("tekhnea-verify: viewer/index.html is missing from this installation\n");
+    return 2;
+  }
+  // The bundle is written even if the record fails verification, so both sides can see the failure.
+  // Keep the original bytes so invalid UTF-8 is reported by the viewer exactly as the CLI reports it.
+  process.stdout.write(renderShareBundle(bytes, viewer));
+  const result = verifyRecord(bytes, {
+    ...(parsed.seal !== undefined ? { expectedSeal: parsed.seal } : {}),
+    requireSeal: parsed.requireSeal,
+    requireSignatures: parsed.requireSignatures,
+    ...(trustedKeys !== undefined ? { trustedKeys } : {}),
+  });
+  if (!result.ok) {
+    const e = result.errors[0]!;
+    process.stderr.write(`FAIL ${file}: ${e.kind.toUpperCase()}${e.seq === null ? "" : " at event " + e.seq} (share bundle still written)\n`);
+    return 1;
+  }
+  process.stderr.write(`PASS ${file}\n`);
+  return 0;
+}

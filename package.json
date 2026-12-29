@@ -26,15 +26,17 @@
     "SPEC.md",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "viewer/index.html"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "prepare": "tsc -p tsconfig.build.json",
-    "test": "tsc -p tsconfig.json && node --test \"dist/test/**/*.test.js\"",
+    "test": "tsc -p tsconfig.json && node dist/src/build-browser-verifier.js && node dist/src/viewer-build.js && node --test \"dist/test/**/*.test.js\"",
     "demo": "npm run build && tsc -p tsconfig.json && node dist/scripts/build-examples.js && node dist/scripts/demo.js",
     "examples:build": "tsc -p tsconfig.json && node dist/scripts/build-examples.js",
-    "vectors:build": "tsc -p tsconfig.json && node dist/scripts/build-test-vectors.js"
+    "vectors:build": "tsc -p tsconfig.json && node dist/scripts/build-test-vectors.js",
+    "viewer:build": "tsc -p tsconfig.json && node dist/src/build-browser-verifier.js && node dist/src/viewer-build.js"
   },
   "keywords": [
     "agent-thread",

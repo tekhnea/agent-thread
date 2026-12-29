@@ -122,6 +122,7 @@ tekhnea-verify [options] <record.json> [more.json ...]
 | `--require-signatures` | Fail if any entry or the seal is unsigned. Combine with trusted keys to establish who signed |
 | `--trusted-keys <file>` | Check signatures against independently obtained public keys in a JSON file (same as the library's `trustedKeys`) |
 | `--trusted-key <id=key>` | Trust one independently obtained public key for a participant. Repeat for more participants |
+| `--render` | Write a standalone HTML share bundle with the record embedded (one record) |
 
 Exit codes: `0` PASS, `1` FAIL, `2` usage error or unreadable file. Use `-` to read from standard input.
 
@@ -200,9 +201,50 @@ Error kinds: `edited`, `deleted`, `inserted`, `reordered`, `bad_signature`, `tru
 | The seal covers more entries than are present | `truncated` |
 | The file isn't valid UTF-8, isn't valid JSON, has unknown top-level fields, duplicate keys, is nested more than 64 levels deep, or an entry is missing required fields | `malformed` |
 
+## External handoffs: agent labeling and the shared record
+
+When a handoff leaves the company and an AI agent takes part, the other side is always told. The record itself must carry the disclosure (verification fails with `bad_header` otherwise), and the labeling module puts that disclosure on whatever the other side receives.
+
+```ts
+import { labelOutboundText, labelOutboundEmail, renderLabel, checkOutboundLabel } from "@tekhnea/agent-thread";
+
+const out = labelOutboundText(record, "Hi Sam, could we move INV-4471 to net-45?");
+// Hi Sam, could we move INV-4471 to net-45?
+//
+// [AI agent involved] AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. ...
+// Shared record hnd_2026_invoice_4471_terms, seal sha256:2e7fba9e... Both sides can check this tamper-evident record ...
+
+const label = renderLabel(record);
+label.email.html;    // HTML email footer
+label.markdown;      // "> **AI agent involved.** ..."
+label.http_headers;  // Tekhnea-Agent-Involved: true, Tekhnea-Record-Id, Tekhnea-Seal, Tekhnea-Disclosure
+label.mcp_meta;      // { tekhnea: { agent_involved: true, record_id, seal, label, agent_sides, agents } }
+
+checkOutboundLabel(record, out.text); // { ok: true, missing: [] }
+```
+
+- **Fail closed.** For an external handoff with an agent and no disclosure, these functions throw a `LabelError` instead of returning unlabeled content. They also refuse a record that fails verification.
+- **Internal handoffs stay unlabeled** unless they carry a disclosure of their own.
+- **Default wording:** "An AI agent is taking part in this handoff on behalf of {sides}." (or "AI agents are ..."), followed by the record id and seal. A label stored in the record is used as written, and `wording` overrides either. If the wording does not name the sides whose agents take part, they are added.
+- `checkOutboundLabel` tells you if an outgoing message lost its label.
+
+### Shared record view
+
+[viewer/index.html](viewer/index.html) is a single static HTML file. Open it in a browser, then choose or paste a record JSON. It checks the record in the browser with WebCrypto (SHA-256 and Ed25519), uploads nothing, and shows the disclosure banner, the verdict (PASS, or the failure code and event), the participants by side, the timeline and the seal. Its results match `tekhnea-verify` on every [test vector](test-vectors/), including the attacker re-signed record and the edge cases. The browser verifier is generated from the same source as the command-line verifier (`npm run viewer:build`), and the tests fail if the two drift apart.
+
+By itself, the viewer checks internal consistency only. A PASS without anything to compare against is shown in amber as **PASS (consistency only)**, with this note next to the verdict: "Checked for internal consistency only. Add the other side's keys or the seal you were given to confirm who signed it." Under **Confirm who signed it**, you can paste or load trusted public keys (the same JSON format as `test-vectors/trusted-keys.test-only.json`, and as `--trusted-keys`) and paste a seal you received separately. A PASS confirmed that way is shown in green as **PASS (confirmed with ...)**. With the trusted keys, the attacker re-signed record fails with `BAD_SIGNATURE at event 1`. A seal that does not match fails, and a malformed seal is reported as an input error.
+
+To send both sides the same file, export a share bundle with the record embedded:
+
+```bash
+tekhnea-verify --render examples/clean-net-terms.json > record.html
+```
+
+The other side opens `record.html` and sees the same record and the same verdict. The command still writes the bundle when the record fails, and exits with the verifier's exit code. Checking signatures in the browser needs Ed25519 support in WebCrypto (current Chrome, Edge, Firefox and Safari).
+
 ## Record format
 
-See [SPEC.md](SPEC.md) for the full definition: header, events, canonical JSON, hashing, signatures, seals, disclosure, and verification rules.
+See [SPEC.md](SPEC.md) for the full definition: header, events, canonical JSON, hashing, signatures, seals, disclosure and labeling, and verification rules.
 
 In short, a record has a **header** (format `tekhnea.handoff/v0`, handoff id, participants with `kind` human or agent and a `side`, optional public keys, disclosure), an append-only list of **events** (`seq`, `type`, `actor`, `actor_kind`, `on_behalf_of`, `ts`, `body`, `prev_hash`, `hash`, optional `signature`), and an optional **seal**. These are the only allowed top-level fields; any other top-level field fails as `malformed`, because it would not be covered by a hash. Put extensions inside the header or an event.
 
@@ -219,6 +261,7 @@ examples/     clean record, tampered copies, demo keys
 test-vectors/ published test vectors and expected results for other verifiers
 scripts/      builds the examples and test vectors, and runs the demo
 docs/         terminal demo (GIF and asciicast)
+viewer/       shared-record viewer: index.html (built), template.html, verifier.js (generated), webcrypto-shim.js
 SPEC.md       record format v0
 ```
 

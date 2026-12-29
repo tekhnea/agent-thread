@@ -162,7 +162,74 @@ A `disclosure` object has:
 - **Event disclosure** labels a single event. Producers SHOULD add it to every event written by an agent in an external handoff, so that each message an outside party reads carries the label.
 - Because disclosure is inside the header or event, it is covered by the hashes: removing or changing the label after the fact breaks verification.
 
-The record format makes the label part of the shared record. How a product displays it is outside this specification.
+The record format makes the label part of the shared record. Section 6.2 describes when it is required and how to show it on each channel.
+
+### 6.1 Optional disclosure fields
+
+These optional fields MAY appear inside a `disclosure` object. They are additive: records without them stay valid, the format identifier stays `tekhnea.handoff/v0`, and because they sit inside the disclosure they are covered by the header hash (or the event hash).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `side_names` | object | Maps a participant `side` value to a human-readable name, e.g. `{ "northwind.example": "Northwind Traders" }`. Used when rendering labels, so outside parties see names rather than identifiers. Keys and values are strings. Renderers ignore entries that are not strings. |
+
+Verifiers MUST ignore unknown fields inside `disclosure` apart from covering them in the hash, as for other extension fields.
+
+## 6.2 Disclosure and labeling
+
+This section says when an outside party must be told that an AI agent is involved, and how that disclosure SHOULD be shown on each channel the outside party sees. The reference implementation is `src/label.ts`.
+
+### 6.2.1 When a label is required
+
+A handoff is **external** when its effective scope is external (declared `scope: "external"`, or, if `scope` is omitted, participants belong to more than one `side`).
+
+- If the handoff is external and **any** participant has `kind: "agent"`, a disclosure is REQUIRED. The header MUST contain `disclosure` with `agent_involved: true` and a non-empty `label` (section 6). A verifier MUST fail the record with `bad_header` otherwise.
+- Internal handoffs (one side only) do not need a label, even when agents take part. A producer MAY still add one.
+- External handoffs in which every participant is a `human` do not need a label.
+- Producers SHOULD also put a `disclosure` on every event written by an agent in an external handoff.
+
+### 6.2.2 Fail closed
+
+A producer or sending tool MUST NOT send content to an outside party on behalf of an external handoff that involves an agent and lacks a valid disclosure. The reference function `renderLabel` (and `labelOutboundText`, `labelOutboundEmail`) throws instead of returning unlabeled content. It also refuses to produce outbound content from a full record that fails verification, unless that check is explicitly turned off.
+
+Before sending, a tool SHOULD check that the outbound content actually carries the label (`checkOutboundLabel`): for text channels, the disclosure sentence, the record id, and the seal when the record is sealed; for HTTP and MCP, the headers or metadata below.
+
+### 6.2.3 What the label says
+
+The rendered label consists of:
+
+1. The disclosure sentence: `disclosure.label` from the header, or, if a producer renders a default, the default wording below.
+2. Which sides' agents are involved. If the sentence does not already name every side that has an agent participant, the renderer appends "Agents involved: <sides>." Side names come from `disclosure.side_names` when present, otherwise the `side` values.
+3. How to check the shared record: the record id (`header.handoff_id`) and, when the record is sealed, the seal (`seal.final_hash`).
+
+Default wording (plain and non-alarming, and overridable):
+
+- one agent participant: "An AI agent is taking part in this handoff on behalf of {sides}."
+- more than one: "AI agents are taking part in this handoff on behalf of {sides}."
+
+Verification line:
+
+- sealed: "Shared record {handoff_id}, seal {final_hash}. Both sides can check this tamper-evident record with the agent-thread viewer or tekhnea-verify."
+- not sealed: "Shared record {handoff_id} (not sealed yet). Both sides can check this tamper-evident record with the agent-thread viewer or tekhnea-verify."
+
+Describe the record as tamper-evident only.
+
+### 6.2.4 Recommended rendering per channel
+
+| Channel | Recommended rendering |
+|---|---|
+| Plain-text message (chat, SMS, agent-to-agent text) | A footer (or prefix) block: `[AI agent involved] <sentence>` on one line, then the verification line. |
+| Email, text part | A footer after the body, starting with the signature separator `-- `, then the plain-text block. |
+| Email, HTML part | A visually distinct footer block (border or background) with "AI agent involved." in bold, the sentence, and the verification line. Text MUST be HTML-escaped. |
+| Markdown | A block quote: `> **AI agent involved.** <sentence>` then `> <verification line>`. |
+| HTTP | Headers: `Tekhnea-Agent-Involved: true`, `Tekhnea-Record-Id: <handoff_id>`, `Tekhnea-Seal: <final_hash>` (when sealed), `Tekhnea-Disclosure: <sentence>`. Header values MUST be printable ASCII; other characters are percent-encoded as UTF-8. |
+| MCP / JSON | A metadata object, e.g. in `_meta`: `{ "tekhnea": { "agent_involved": true, "record_id": ..., "seal": ... , "label": ..., "agent_sides": [...], "agents": [...] } }`. The human-readable label SHOULD still appear in the text content. |
+| Shared record view | A prominent banner at the top of the record view, above the verdict, showing the sentence, the sides with agents, the record id and the seal. |
+
+Machine-readable channels (HTTP, MCP) do not replace the visible label when a person reads the message.
+
+### 6.2.5 Shared record
+
+Both sides SHOULD receive the same record, or a standalone view of it (for example the HTML produced by `tekhnea-verify --render`), and SHOULD keep or exchange the seal `final_hash` separately so each side can confirm it is looking at the same record. See section 10.
 
 ## 7. Signatures (optional)
 

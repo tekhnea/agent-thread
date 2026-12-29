@@ -21,4 +21,24 @@ export {
   type SealOptions,
 } from "./record.js";
 export { verifyRecord } from "./verify.js";
+export {
+  renderLabel,
+  labelOutboundText,
+  labelOutboundEmail,
+  checkOutboundLabel,
+  disclosureInfo,
+  disclosureMissing,
+  encodeHeaderValue,
+  decodeHeaderValue,
+  escapeHtml,
+  LabelError,
+  DEFAULT_DISCLOSURE_WORDING,
+  LABEL_MARKER,
+  type LabelOptions,
+  type LabelChannel,
+  type LabelCheck,
+  type RenderedLabel,
+  type DisclosureInfo,
+  type OutboundContent,
+} from "./label.js";
 export * from "./types.js";
