@@ -8,8 +8,16 @@ agent-thread is the open-source core of Tekhnea. Its core is the handoff record 
 - Node.js 22 or newer
 - No runtime dependencies (uses only Node's built-in `node:crypto`)
 - Status: draft v0
-- Availability: not yet published to npm; install from source
+- Availability: not yet published to npm; run it straight from GitHub with `npx` (see [Install](#install))
 - Source: https://github.com/tekhnea/agent-thread
+
+## Demo
+
+The clean record passes. A copy with one rewritten message fails, and the verifier says where: `EDITED at event 5`.
+
+![Terminal demo: the clean record passes, the edited copy fails with EDITED at event 5](docs/demo.gif)
+
+The recording is also available as an asciicast: [docs/demo.cast](docs/demo.cast) (play it with `asciinema play docs/demo.cast`).
 
 ## For everyone: what this does
 
@@ -48,18 +56,41 @@ Please read this before relying on a record.
 - **It does not prove the content is true**, that the person approved it, or that the timestamps are accurate. It proves the record is the one that was written.
 - **It does not decide anything.** People still make decisions; the record just keeps an honest account of them.
 
-## Try it
+## Install
 
-`@tekhnea/agent-thread` is not yet published to npm; install from source:
+`@tekhnea/agent-thread` is not yet published to npm. You can run the verifier straight from GitHub. You need Node.js 22 or newer and `git`.
+
+```bash
+npx github:tekhnea/agent-thread tekhnea-verify path/to/record.json
+```
+
+To try it on the demo records, clone the repo first and run it from inside the clone:
 
 ```bash
 git clone https://github.com/tekhnea/agent-thread.git
 cd agent-thread
-npm ci             # installs the TypeScript compiler (development only)
-npm run build
+npx github:tekhnea/agent-thread tekhnea-verify examples/clean-net-terms.json
+npx github:tekhnea/agent-thread tekhnea-verify examples/tampered-edited-message.json
+```
+
+The equivalent explicit form, which also works, is `npx --package=github:tekhnea/agent-thread tekhnea-verify path/to/record.json`.
+
+To pin a version, use a tag or commit: `npx github:tekhnea/agent-thread#<tag-or-commit> tekhnea-verify path/to/record.json`.
+
+### From source
+
+```bash
+git clone https://github.com/tekhnea/agent-thread.git
+cd agent-thread
+npm ci             # installs the TypeScript compiler (development only) and builds
 npm run demo       # builds the examples and checks each one
 npm test           # runs the test suite
+node dist/src/cli.js examples/clean-net-terms.json
 ```
+
+### npm
+
+Once published, the package will be installable as `@tekhnea/agent-thread`, and the verifier will run with `npx @tekhnea/agent-thread path/to/record.json`. It is not on npm yet.
 
 The demo uses a realistic external handoff: Northwind Traders' purchasing agent and Fabrikam Components' receivables agent negotiate whether invoice INV-4471 is paid net-30 or net-45. They clarify, propose, and counter; the supplier's agent escalates to people because payment terms are a money decision; both people decide; the handoff closes and is sealed. Every entry is signed, and the header and the agents' entries carry the agent-involvement label.
 
@@ -77,7 +108,7 @@ The demo uses a realistic external handoff: Northwind Traders' purchasing agent 
 
 ## Command line
 
-After building from source, run `node dist/src/cli.js <record.json>`.
+Run it with `npx github:tekhnea/agent-thread tekhnea-verify <record.json>`, or after building from source with `node dist/src/cli.js <record.json>`.
 
 ```
 tekhnea-verify [options] <record.json> [more.json ...]
@@ -154,9 +185,19 @@ These types cover what the hosted Tekhnea app already stores: goal, summaries, n
 src/          library and CLI (TypeScript)
 test/         node:test suite
 examples/     clean record, tampered copies, demo keys
-scripts/      builds the examples and runs the demo
+test-vectors/ published test vectors and expected results for other verifiers
+scripts/      builds the examples and test vectors, and runs the demo
+docs/         terminal demo (GIF and asciicast)
 SPEC.md       record format v0
 ```
+
+## Test vectors
+
+[test-vectors/](test-vectors/) publishes the clean record, every tampered copy, the expected verifier result for each (result code and event number) as JSON, and the test-only keys. Use them to build a compatible verifier in another language.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
