@@ -193,9 +193,11 @@ An unsigned seal can be recomputed by anyone who rewrites the record. A seal onl
 A verifier takes a record and optional inputs:
 
 - `expectedSeal`: a `final_hash` obtained independently. The record MUST be sealed with exactly this value.
-- `trustedKeys`: public keys by participant id, obtained independently. Signatures are checked against these instead of the keys in the header, and an event by a participant with a trusted key MUST be signed.
+- `trustedKeys`: public keys by participant id, obtained independently. Signatures are checked against these instead of the keys in the header, and an event by a participant with a trusted key MUST be signed. Participants without a trusted key are checked against the keys in the header.
 - `requireSeal`: fail if the record is not sealed.
-- `requireSignatures`: fail if any event or the seal is unsigned.
+- `requireSignatures`: fail if any event or the seal is unsigned. Without `trustedKeys`, this establishes only that the record is signed and internally consistent, not who signed it.
+
+The reference CLI passes `--trusted-keys <file>` and repeatable `--trusted-key <participant id>=<ed25519:public key>` to `trustedKeys`. The file MUST be a non-empty JSON object mapping participant ids to public keys. Invalid trusted-key input is a usage or file error (exit code 2). When `--require-signatures` is used without trusted keys, the CLI prints a warning. It also warns when a passing record contains signatures by participants for whom no trusted key was supplied. To require a signed seal as well, combine trusted keys with `--require-signatures`.
 
 It returns `{ ok, errors, warnings, summary }`. It stops at the **first** break and reports one error `{ seq, kind, message }`. `seq` is the event number where the problem was found, or `null` for record-level problems.
 
@@ -222,7 +224,7 @@ Classification is best-effort. A tamperer who changes several things at once may
 ## 10. Security considerations
 
 - **Hash chain alone is consistency, not authenticity.** Anyone holding a record can rebuild it from scratch with different content and recompute every hash and an unsigned seal. The result verifies. Detecting this needs signatures by keys the checker trusts, or a seal `final_hash` that was shared or stored independently.
-- **Keys in the header are claims.** A record carries the public keys it was signed with. A forger can put their own keys in the header. Signatures are only meaningful if the checker knows which keys belong to which participants (`trustedKeys`), or trusts the party that issued the record.
+- **Keys in the header are claims.** A record carries the public keys it was signed with. A forger can put their own keys in the header and re-sign the entire record. Signatures establish who signed only if the checker knows which keys belong to which participants (`trustedKeys`, or the CLI options `--trusted-keys` and `--trusted-key`). An independently held seal (`--seal`) can also anchor the record's content.
 - **Signatures can be stripped** from an unsigned-looking record unless signatures are required.
 - **Truncation** of an unsealed record cannot be detected from the record alone.
 - **Timestamps** are claims by the writer. The chain proves order, not wall-clock time.

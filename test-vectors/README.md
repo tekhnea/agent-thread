@@ -15,7 +15,9 @@ The demo is an external handoff about invoice **INV-4471** between Northwind Tra
 | `tampered-reordered-events.json` | Event 8 moved before event 7 | `FAIL`, `REORDERED at event 8` (exit code 1) |
 | `tampered-truncated-sealed.json` | Events 9-11 cut off, seal left in place | `FAIL`, `TRUNCATED at event 8` (exit code 1) |
 | `tampered-bad-signature.json` | Signature on event 7 corrupted | `FAIL`, `BAD_SIGNATURE at event 7` (exit code 1) |
+| `tampered-resigned-attacker-keys.json` | Event 9 rewritten and the whole record re-signed with attacker keys | `PASS` (exit code 0) without trusted keys; with `--require-signatures` the CLI warns. `FAIL`, `BAD_SIGNATURE at event 1` (exit code 1) with the original trusted keys |
 | `expected.json` | Machine-readable expectations for every vector, plus the full reference `verifyRecord` result | |
+| `trusted-keys.test-only.json` | **TEST-ONLY** public keys of the original participants, ready to pass to `--trusted-keys` | |
 | `keys.test-only.json` | **TEST-ONLY** Ed25519 keys used to sign the vectors (same keys as `examples/demo-keys.json`) | |
 
 > **TEST-ONLY KEYS.** The private keys in `keys.test-only.json` are intentionally public. They exist only so these vectors can be regenerated and checked. Never use them for anything real, and never trust signatures made with them.
@@ -47,7 +49,7 @@ The demo is an external handoff about invoice **INV-4471** between Northwind Tra
 - `trusted_keys_test_only` maps each participant id to its public key (`ed25519:` + base64url, no padding, of the 32 raw key bytes). Use these as `trustedKeys` if you want to check signatures against keys known independently of the record.
 - `seal_of_clean_record` is the clean record's seal `final_hash`. Use it as the independently held seal (`--seal`) if you want to test that check.
 
-All vectors are verified with **default options**: no expected seal, no trusted keys, signatures and seal not required.
+The main `expected` and `verifier_result` of every vector use **default options**: no expected seal, no trusted keys, signatures and seal not required. Some vectors also have `additional_checks`, each with library `options`, the equivalent `cli_args`, and its own expected results. CLI warnings are recorded in `expected.cli_output`; `verifier_result` remains the library result.
 
 ## How to check your verifier
 
@@ -57,8 +59,8 @@ All vectors are verified with **default options**: no expected seal, no trusted 
    - **Signatures** (section 7): Ed25519. An event signature signs the UTF-8 bytes of `"tekhnea.handoff/v0 event\n" + event.hash`. A seal signature signs `"tekhnea.handoff/v0 seal\n" + canonical({ final_hash, event_count, sealed_at, sealed_by })`.
    - **Seal** (section 8): fewer events than `seal.event_count` is `truncated`.
    - **Order of checks** (section 9): the verifier stops at the first break, so the reported event and kind depend on checking in the specified order.
-2. Run your verifier on each file in this folder with default options.
-3. Compare with `expected.json`: same `ok`, same `code`, same `event`.
+2. Run your verifier on each record listed in `expected.json` with default options.
+3. Compare with `expected.json`: same `ok`, same `code`, same `event`. Repeat for any `additional_checks` using the options given there.
 
 To compare against the reference CLI:
 
@@ -68,7 +70,7 @@ npx github:tekhnea/agent-thread tekhnea-verify --json test-vectors/tampered-edit
 
 ## Regenerating
 
-The vectors are copies of `examples/`, and `expected.json` is produced by the reference verifier:
+Most vectors are copies of `examples/`. The attacker-key vector is generated directly in this folder with deterministic test-only keys. `expected.json` is produced by the reference verifier:
 
 ```bash
 npm run vectors:build

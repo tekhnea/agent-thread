@@ -40,7 +40,7 @@ FAIL  examples/tampered-edited-message.json
 
 - **Nothing in the record was changed after it was written**, unless the whole record was rebuilt (see below). Edited text, changed authors or timestamps, removed turns, swapped turns, and pasted-in turns all break the chain.
 - **If the record is sealed**, turns removed from the end, or added after sealing, are caught too.
-- **If entries are signed**, each signed entry was written by the holder of that participant's key, and can't be changed without breaking the signature.
+- **If entries are signed**, each signed entry has a valid signature for that participant's public key, and can't be changed without breaking the signature. This identifies the signer only if you supplied and trust that key independently.
 - **If the handoff is external and an agent takes part**, the record carries a disclosure label saying an agent is involved. Removing the label breaks verification.
 
 ### What a PASS does NOT guarantee
@@ -48,10 +48,10 @@ FAIL  examples/tampered-edited-message.json
 Please read this before relying on a record.
 
 - **A hash chain alone does not stop someone rewriting the whole record from scratch.** Anyone who has the file can write a new history, recompute every fingerprint, and add a new seal. That forgery passes on its own. To rule it out you need one of:
-  - **signatures** checked against keys you already know belong to the participants (`trustedKeys`), or
+  - **signatures** checked against keys you already know belong to the participants (`--trusted-keys keys.json` on the command line, or `trustedKeys` in the library), or
   - **the seal shared separately**: each side keeps its own copy of the final fingerprint, or it is sent by email or published somewhere neither side controls, and then compared (`--seal sha256:...`).
 - **Keys stored inside the record are only claims.** A forger can put their own keys in the header. Trust comes from knowing the keys independently.
-- **Signatures can be removed.** A record with its signatures stripped looks like an unsigned record. Use `--require-signatures` if you expect signatures.
+- **Signatures can be removed.** A record with its signatures stripped looks like an unsigned record. Use `--require-signatures` if you expect signatures. Without trusted keys, `--require-signatures` only checks that every entry and the seal are signed with the keys inside the record. It prints a warning: a pass shows internal consistency, not who signed it.
 - **An unsealed record can lose entries from the end** without the checker noticing. Use `--require-seal` if you expect a seal.
 - **It does not prove the content is true**, that the person approved it, or that the timestamps are accurate. It proves the record is the one that was written.
 - **It does not decide anything.** People still make decisions; the record just keeps an honest account of them.
@@ -119,9 +119,40 @@ tekhnea-verify [options] <record.json> [more.json ...]
 | `--json` | Print the result as JSON |
 | `--seal <sha256:...>` | Compare against a seal fingerprint you got independently |
 | `--require-seal` | Fail if the record is not sealed |
-| `--require-signatures` | Fail if any entry or the seal is unsigned |
+| `--require-signatures` | Fail if any entry or the seal is unsigned. Combine with trusted keys to establish who signed |
+| `--trusted-keys <file>` | Check signatures against independently obtained public keys in a JSON file (same as the library's `trustedKeys`) |
+| `--trusted-key <id=key>` | Trust one independently obtained public key for a participant. Repeat for more participants |
 
 Exit codes: `0` PASS, `1` FAIL, `2` usage error or unreadable file. Use `-` to read from standard input.
+
+### Checking who signed
+
+Create `trusted.json` with the public keys you received independently from the participants. Do not copy the keys from the record you are checking.
+
+```json
+{
+  "dana-agent": "ed25519:<base64url public key>"
+}
+```
+
+```bash
+node dist/src/cli.js --require-signatures --trusted-keys trusted.json record.json
+# or give keys directly:
+node dist/src/cli.js --require-signatures --trusted-key 'dana-agent=ed25519:<public key>' record.json
+```
+
+Both options can be repeated and combined. Each participant may be listed only once. An empty, unreadable or invalid key list exits with code 2. Warnings are included in `warnings` when using `--json`.
+
+Trusted keys apply only to the participants listed. The CLI warns if other participants signed with keys taken from the record itself. Include every participant and use `--require-signatures` so that unsigned entries and an unsigned seal also fail.
+
+To try this with the published test vectors:
+
+```bash
+node dist/src/cli.js --require-signatures test-vectors/tampered-resigned-attacker-keys.json
+# PASS, with a warning: internally consistent, but signer identity is not established
+node dist/src/cli.js --require-signatures --trusted-keys test-vectors/trusted-keys.test-only.json test-vectors/tampered-resigned-attacker-keys.json
+# FAIL, BAD_SIGNATURE at event 1
+```
 
 ## Library
 
@@ -193,7 +224,7 @@ SPEC.md       record format v0
 
 ## Test vectors
 
-[test-vectors/](test-vectors/) publishes the clean record, every tampered copy, the expected verifier result for each (result code and event number) as JSON, and the test-only keys. Use them to build a compatible verifier in another language.
+[test-vectors/](test-vectors/) publishes the clean record, tampered copies (including a record fully re-signed with attacker keys), the expected verifier result for each (result code and event number) as JSON, and the test-only keys. Use them to build a compatible verifier in another language.
 
 ## Contributing and security
 

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifyRecord } from "../src/index.js";
+import { verifyRecord, type VerifyOptions } from "../src/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -18,14 +18,24 @@ interface Expected {
     file: string;
     expected: { ok: boolean; result: string; code: string | null; event: number | null; exit_code: number; cli_output: string[] };
     verifier_result: unknown;
+    additional_checks?: {
+      cli_args: string[];
+      options: VerifyOptions;
+      expected: { ok: boolean; code: string | null; event: number | null; exit_code: number; cli_output: string[] };
+      verifier_result: unknown;
+    }[];
   }[];
 }
 
 const expected = JSON.parse(readFileSync(join(vectorsDir, "expected.json"), "utf8")) as Expected;
 
+const FORGED = "tampered-resigned-attacker-keys.json";
+
 test("test vectors: every listed record matches examples/ byte for byte", () => {
-  assert.equal(expected.vectors.length, 7);
+  assert.equal(expected.vectors.length, 8);
   for (const v of expected.vectors) {
+    if (v.file === FORGED) continue; // generated directly into test-vectors/
+
     assert.equal(
       readFileSync(join(vectorsDir, v.file), "utf8"),
       readFileSync(join(root, "examples", v.file), "utf8"),
@@ -36,7 +46,7 @@ test("test vectors: every listed record matches examples/ byte for byte", () => 
 
 test("test vectors: no unlisted record files", () => {
   const listed = new Set(expected.vectors.map((v) => v.file));
-  const present = readdirSync(vectorsDir).filter((f) => f.endsWith(".json") && f !== "expected.json" && f !== "keys.test-only.json");
+  const present = readdirSync(vectorsDir).filter((f) => f.endsWith(".json") && f !== "expected.json" && f !== "keys.test-only.json" && f !== "trusted-keys.test-only.json");
   assert.deepEqual(present.sort(), [...listed].sort());
 });
 
@@ -69,6 +79,7 @@ test("test vectors: documented outcomes", () => {
     "tampered-reordered-events.json": "REORDERED 8",
     "tampered-truncated-sealed.json": "TRUNCATED 8",
     "tampered-bad-signature.json": "BAD_SIGNATURE 7",
+    "tampered-resigned-attacker-keys.json": "PASS",
   });
 });
 

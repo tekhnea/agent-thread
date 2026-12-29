@@ -1,7 +1,7 @@
 {
   "format": "tekhnea.handoff/v0",
   "verifier": "tekhnea-verify 0.1.0",
-  "note": "Each vector is verified with default options (no --seal, no trusted keys). 'code' is the error kind in upper case as printed by the CLI; 'event' is the event number the CLI prints after 'at event'.",
+  "note": "Each vector's expected and verifier_result fields use default options (no --seal, no trusted keys). additional_checks, when present, lists further checks with their options. 'code' is the error kind in upper case as printed by the CLI; 'event' is the event number the CLI prints after 'at event'.",
   "trusted_keys_test_only": {
     "northwind-buyer-agent": "ed25519:_CrHMdYaRqkUZLLzVsRF-6WKZI8mUwHvLzJ1HKzRRm4",
     "fabrikam-ar-agent": "ed25519:gn6EFjg-GS-UbmbRsGesWdtE1xwpWx1o6mGMLQyk0kI",
@@ -263,6 +263,128 @@
           "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
         }
       }
+    },
+    {
+      "file": "tampered-resigned-attacker-keys.json",
+      "description": "Event 9 was rewritten, every participant key was replaced with attacker keys, and the whole chain and seal were recomputed and re-signed. Internally consistent, but not signed by the original participants.",
+      "expected": {
+        "ok": true,
+        "result": "PASS",
+        "code": null,
+        "event": null,
+        "exit_code": 0,
+        "cli_output": [
+          "PASS  test-vectors/tampered-resigned-attacker-keys.json",
+          "      11 events, sealed, 11 signed events, signed seal, external handoff",
+          "      handoff: hnd_2026_invoice_4471_terms",
+          "      disclosure: AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        ]
+      },
+      "verifier_result": {
+        "ok": true,
+        "errors": [],
+        "warnings": [],
+        "summary": {
+          "handoff_id": "hnd_2026_invoice_4471_terms",
+          "scope": "external",
+          "events": 11,
+          "sealed": true,
+          "signed_events": 11,
+          "seal_signed": true,
+          "agent_disclosed": true,
+          "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        }
+      },
+      "additional_checks": [
+        {
+          "description": "Required signatures without trusted keys: passes because the record is internally consistent, with a CLI warning.",
+          "cli_args": [
+            "--require-signatures"
+          ],
+          "options": {
+            "requireSignatures": true
+          },
+          "expected": {
+            "ok": true,
+            "result": "PASS",
+            "code": null,
+            "event": null,
+            "exit_code": 0,
+            "cli_output": [
+              "PASS  test-vectors/tampered-resigned-attacker-keys.json",
+              "      11 events, sealed, 11 signed events, signed seal, external handoff",
+              "      handoff: hnd_2026_invoice_4471_terms",
+              "      disclosure: AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms.",
+              "      WARNING: --require-signatures was used without trusted keys. Signatures were checked only against keys inside the record: passing shows internal consistency, not who signed it. Use --trusted-keys or --trusted-key with keys obtained independently."
+            ]
+          },
+          "verifier_result": {
+            "ok": true,
+            "errors": [],
+            "warnings": [],
+            "summary": {
+              "handoff_id": "hnd_2026_invoice_4471_terms",
+              "scope": "external",
+              "events": 11,
+              "sealed": true,
+              "signed_events": 11,
+              "seal_signed": true,
+              "agent_disclosed": true,
+              "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+            }
+          }
+        },
+        {
+          "description": "Required signatures checked against the original participants' independently held keys: fails.",
+          "cli_args": [
+            "--require-signatures",
+            "--trusted-keys",
+            "test-vectors/trusted-keys.test-only.json"
+          ],
+          "options": {
+            "requireSignatures": true,
+            "trustedKeys": {
+              "northwind-buyer-agent": "ed25519:_CrHMdYaRqkUZLLzVsRF-6WKZI8mUwHvLzJ1HKzRRm4",
+              "fabrikam-ar-agent": "ed25519:gn6EFjg-GS-UbmbRsGesWdtE1xwpWx1o6mGMLQyk0kI",
+              "dana-okafor": "ed25519:4hHQSUpmZg-RtvrqZ-Wn1Q3eYhQSeWTnpKYlye4CLkM",
+              "sam-reyes": "ed25519:jttTmPmhoD_x6D0cTIzgI9Tm9j5wRyE31v56n4f-NDc"
+            }
+          },
+          "expected": {
+            "ok": false,
+            "result": "FAIL",
+            "code": "BAD_SIGNATURE",
+            "event": 1,
+            "exit_code": 1,
+            "cli_output": [
+              "FAIL  test-vectors/tampered-resigned-attacker-keys.json",
+              "      BAD_SIGNATURE at event 1",
+              "      Event 1: the public key for northwind-buyer-agent in the header differs from the trusted key."
+            ]
+          },
+          "verifier_result": {
+            "ok": false,
+            "errors": [
+              {
+                "seq": 1,
+                "kind": "bad_signature",
+                "message": "Event 1: the public key for northwind-buyer-agent in the header differs from the trusted key."
+              }
+            ],
+            "warnings": [],
+            "summary": {
+              "handoff_id": "hnd_2026_invoice_4471_terms",
+              "scope": "external",
+              "events": 11,
+              "sealed": true,
+              "signed_events": 0,
+              "seal_signed": false,
+              "agent_disclosed": true,
+              "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+            }
+          }
+        }
+      ]
     }
   ]
 }

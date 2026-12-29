@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { verifyRecord } from "./verify.js";
+import { parseJsonStrict } from "./canonical.js";
+import { decodePublicKey, encodePublicKey } from "./crypto.js";
 import type { VerifyResult } from "./types.js";
 
 const VERSION = "0.1.0";
@@ -15,6 +17,8 @@ Options:
   --seal <sha256:...>     Expected seal final_hash, obtained independently (e.g. from the other side)
   --require-seal          Fail if the record is not sealed
   --require-signatures    Fail if any event or the seal is unsigned
+  --trusted-keys <file>   JSON object mapping participant ids to independently obtained ed25519: public keys
+  --trusted-key <id=key>  Trust one independently obtained key, e.g. dana=ed25519:... (repeatable)
   -h, --help              Show this help
   -v, --version           Show version
 
@@ -27,12 +31,14 @@ interface Args {
   seal?: string;
   requireSeal: boolean;
   requireSignatures: boolean;
+  trustedKeyFiles: string[];
+  trustedKeyArgs: [string, string][];
   help: boolean;
   version: boolean;
 }
 
 function parseArgs(argv: string[]): Args | string {
-  const a: Args = { files: [], json: false, requireSeal: false, requireSignatures: false, help: false, version: false };
+  const a: Args = { files: [], json: false, requireSeal: false, requireSignatures: false, trustedKeyFiles: [], trustedKeyArgs: [], help: false, version: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--json") a.json = true;
@@ -45,7 +51,20 @@ function parseArgs(argv: string[]): Args | string {
       if (!v) return "--seal needs a value";
       a.seal = v;
     } else if (arg.startsWith("--seal=")) a.seal = arg.slice(7);
-    else if (arg.startsWith("-") && arg !== "-") return `unknown option ${arg}`;
+    else if (arg === "--trusted-keys" || arg.startsWith("--trusted-keys=") || arg === "--trusted-key" || arg.startsWith("--trusted-key=")) {
+      const eq = arg.indexOf("=");
+      const name = eq === -1 ? arg : arg.slice(0, eq);
+      const v = eq === -1 ? argv[++i] : arg.slice(eq + 1);
+      if (!v) return name + " needs a value";
+      if (name === "--trusted-keys") {
+        a.trustedKeyFiles.push(v);
+      } else {
+        // Base64url keys contain no padding, so the last '=' separates the id from the key.
+        const split = v.lastIndexOf("=");
+        if (split <= 0 || split === v.length - 1) return "--trusted-key must be <participant id>=ed25519:<public key>";
+        a.trustedKeyArgs.push([v.slice(0, split), v.slice(split + 1)]);
+      }
+    } else if (arg.startsWith("-") && arg !== "-") return `unknown option ${arg}`;
     else a.files.push(arg);
   }
   return a;
@@ -73,9 +92,53 @@ function describe(result: VerifyResult, file: string): string {
       lines.push(`      ${e.message}`);
     }
   }
-  for (const w of result.warnings) lines.push(`      note: ${w}`);
+  for (const w of result.warnings) {
+    lines.push(w.startsWith("WARNING: ") ? `      ${w}` : `      note: ${w}`);
+  }
   return lines.join("\n");
 }
+
+function loadTrustedKeys(a: Args): Record<string, string> | undefined | string {
+  if (a.trustedKeyFiles.length === 0 && a.trustedKeyArgs.length === 0) return undefined;
+  const keys: Record<string, string> = Object.create(null) as Record<string, string>;
+  const entries: [string, unknown][] = [];
+  for (const file of a.trustedKeyFiles) {
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch (e) {
+      return `cannot read trusted keys file ${file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`;
+    }
+    let data: unknown;
+    try {
+      data = parseJsonStrict(text.replace(/^\uFEFF/, ""));
+    } catch (e) {
+      return `trusted keys file ${file} is not valid JSON: ${(e as Error).message}`;
+    }
+    if (typeof data !== "object" || data === null || Array.isArray(data) || Object.keys(data).length === 0) {
+      return `trusted keys file ${file} must be a non-empty JSON object mapping participant ids to ed25519: public keys`;
+    }
+    entries.push(...Object.entries(data));
+  }
+  entries.push(...a.trustedKeyArgs);
+  for (const [id, key] of entries) {
+    if (id.length === 0) return "trusted keys must have a non-empty participant id";
+    if (Object.prototype.hasOwnProperty.call(keys, id)) {
+      return `trusted key for participant ${JSON.stringify(id)} was given more than once`;
+    }
+    try {
+      if (typeof key !== "string" || encodePublicKey(decodePublicKey(key)) !== key) throw new Error("invalid key");
+    } catch {
+      return `trusted key for participant ${JSON.stringify(id)} must be an ed25519: public key (32 bytes of base64url, no padding)`;
+    }
+    keys[id] = key as string;
+  }
+  return keys;
+}
+
+const UNANCHORED_WARNING =
+  "WARNING: --require-signatures was used without trusted keys. Signatures were checked only against keys inside the record: " +
+  "passing shows internal consistency, not who signed it. Use --trusted-keys or --trusted-key with keys obtained independently.";
 
 export function main(argv: string[]): number {
   // `npx github:tekhnea/agent-thread tekhnea-verify <file>` runs this bin and passes
@@ -99,6 +162,11 @@ export function main(argv: string[]): number {
     process.stderr.write(`tekhnea-verify: no record file given\n\n${HELP}`);
     return 2;
   }
+  const trustedKeys = loadTrustedKeys(parsed);
+  if (typeof trustedKeys === "string") {
+    process.stderr.write(`tekhnea-verify: ${trustedKeys}\n`);
+    return 2;
+  }
   let exit = 0;
   const jsonOut: unknown[] = [];
   for (const file of parsed.files) {
@@ -116,7 +184,31 @@ export function main(argv: string[]): number {
       ...(parsed.seal !== undefined ? { expectedSeal: parsed.seal } : {}),
       requireSeal: parsed.requireSeal,
       requireSignatures: parsed.requireSignatures,
+      ...(trustedKeys !== undefined ? { trustedKeys } : {}),
     });
+    if (parsed.requireSignatures && trustedKeys === undefined) {
+      result.warnings.push(UNANCHORED_WARNING);
+    } else if (trustedKeys !== undefined) {
+      // Inspect a verified record to warn about signatures checked only against embedded keys.
+      if (result.ok) {
+        const rec = parseJsonStrict(text.replace(/^\uFEFF/, "")) as {
+          events: { actor: string; signature?: unknown }[];
+          seal?: { signature?: { by: string } };
+        };
+        const untrusted = new Set<string>();
+        for (const e of rec.events) {
+          if (e.signature !== undefined && !Object.prototype.hasOwnProperty.call(trustedKeys, e.actor)) untrusted.add(e.actor);
+        }
+        const sealSigner = rec.seal?.signature?.by;
+        if (sealSigner !== undefined && !Object.prototype.hasOwnProperty.call(trustedKeys, sealSigner)) untrusted.add(sealSigner);
+        if (untrusted.size > 0) {
+          result.warnings.push(
+            `WARNING: no trusted key was given for ${[...untrusted].join(", ")}. ` +
+              "Those signatures were checked only against keys inside the record and do not prove who signed it.",
+          );
+        }
+      }
+    }
     if (!result.ok && exit === 0) exit = 1;
     if (parsed.json) jsonOut.push({ file, ...result });
     else process.stdout.write(describe(result, file) + "\n");
