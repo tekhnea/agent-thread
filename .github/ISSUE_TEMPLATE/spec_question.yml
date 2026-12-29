@@ -1,0 +1,32 @@
+name: Spec question
+description: Ask about the tekhnea.handoff/v0 format, or report a verifier result that disagrees with the test vectors.
+title: "[spec]: "
+labels: ["spec"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of question is this?
+      options:
+        - Meaning of a field or rule in SPEC.md
+        - Something SPEC.md does not cover
+        - My verifier disagrees with the test vectors
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: section
+    attributes:
+      label: SPEC.md section
+      placeholder: "e.g. 4. Canonical JSON, or 9. Verification step 4"
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+  - type: textarea
+    id: vectors
+    attributes:
+      label: Test vector and results (if applicable)
+      description: Which file in test-vectors/, what your verifier reported, and what expected.json says.

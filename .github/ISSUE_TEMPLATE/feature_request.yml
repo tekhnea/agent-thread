@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest an improvement to agent-thread.
+title: "[feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Who needs it, and what are they trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to see?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: checkboxes
+    id: format
+    attributes:
+      label: Record format
+      options:
+        - label: This would change the tekhnea.handoff/v0 record format or what verification accepts.

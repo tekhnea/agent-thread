@@ -1,0 +1,28 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Please report security issues privately through GitHub security advisories: open the **Security** tab of this repository and choose **Report a vulnerability** (https://github.com/tekhnea/agent-thread/security/advisories/new).
+
+Please do not open a public issue for a suspected vulnerability. Include the record or input that triggers the problem, the version or commit, and what you expected to happen. We aim to acknowledge reports within a few days.
+
+## Supported versions
+
+agent-thread is a draft (v0). Only the latest commit on `main` is supported.
+
+## Tamper-evident, and what that means
+
+agent-thread makes later changes to a handoff record **detectable**. It does not make changes impossible, and it does not stop someone from producing a different record. Please describe it as tamper-evident.
+
+## Threat model
+
+What the verifier checks, and what it relies on:
+
+- **Hash chain alone means consistency, not authenticity.** Each event's hash covers its content and the hash of the event before it, so editing, deleting, inserting or reordering events breaks the chain. But anyone who holds the record can **rewrite the whole record from scratch**, recompute every hash, and add a new seal. That rewritten record passes verification on its own.
+- **Real guarantees need signatures checked against trusted keys.** If events and the seal are signed with Ed25519, and the verifier is given the participants' public keys from an independent source (`trustedKeys`), a rewritten record fails unless the attacker has those private keys. Public keys stored inside the record are only claims, because a forger can put their own keys there.
+- **Real guarantees also need both sides holding the seal.** If each side keeps its own copy of the seal's `final_hash` (or it is exchanged through a separate channel), a rewritten record can be caught by comparing seals (`--seal sha256:...`), even without signatures. A seal that only lives inside the file proves nothing against a full rewrite.
+- **Signatures can be stripped.** A record with its signatures removed looks like an unsigned record. Use `--require-signatures` when you expect signatures.
+- **Unsealed records can lose events from the end** without detection. Use `--require-seal` when you expect a seal.
+- **Content is not judged.** Verification shows the record is the one that was written. It does not show that the content is true, that a person approved it, or that timestamps are accurate.
+
+In short: treat a PASS as proof that nobody quietly changed this record **only if** the signatures were checked against keys you trust, or the seal was compared with a copy held independently, ideally by both sides.
