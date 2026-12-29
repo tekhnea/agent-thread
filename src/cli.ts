@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { verifyRecord } from "./verify.js";
 import { parseJsonStrict } from "./canonical.js";
-import { decodePublicKey, encodePublicKey } from "./crypto.js";
+import { decodePublicKey, encodePublicKey, isHash } from "./crypto.js";
 import type { VerifyResult } from "./types.js";
 
 const VERSION = "0.1.0";
@@ -46,11 +46,12 @@ function parseArgs(argv: string[]): Args | string {
     else if (arg === "--require-signatures") a.requireSignatures = true;
     else if (arg === "-h" || arg === "--help") a.help = true;
     else if (arg === "-v" || arg === "--version") a.version = true;
-    else if (arg === "--seal") {
-      const v = argv[++i];
+    else if (arg === "--seal" || arg.startsWith("--seal=")) {
+      const v = arg === "--seal" ? argv[++i] : arg.slice(7);
       if (!v) return "--seal needs a value";
+      if (!isHash(v)) return "--seal must be sha256: followed by 64 lowercase hex characters";
       a.seal = v;
-    } else if (arg.startsWith("--seal=")) a.seal = arg.slice(7);
+    }
     else if (arg === "--trusted-keys" || arg.startsWith("--trusted-keys=") || arg === "--trusted-key" || arg.startsWith("--trusted-key=")) {
       const eq = arg.indexOf("=");
       const name = eq === -1 ? arg : arg.slice(0, eq);

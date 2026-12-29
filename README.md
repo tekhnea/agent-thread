@@ -117,7 +117,7 @@ tekhnea-verify [options] <record.json> [more.json ...]
 | Option | Meaning |
 |---|---|
 | `--json` | Print the result as JSON |
-| `--seal <sha256:...>` | Compare against a seal fingerprint you got independently |
+| `--seal <sha256:...>` | Compare against a seal fingerprint you got independently: `sha256:` followed by 64 lowercase hex characters. A malformed value exits with code 2 |
 | `--require-seal` | Fail if the record is not sealed |
 | `--require-signatures` | Fail if any entry or the seal is unsigned. Combine with trusted keys to establish who signed |
 | `--trusted-keys <file>` | Check signatures against independently obtained public keys in a JSON file (same as the library's `trustedKeys`) |

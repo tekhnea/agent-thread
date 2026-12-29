@@ -194,7 +194,7 @@ An unsigned seal can be recomputed by anyone who rewrites the record. A seal onl
 
 A verifier takes a record and optional inputs:
 
-- `expectedSeal`: a `final_hash` obtained independently. The record MUST be sealed with exactly this value.
+- `expectedSeal`: a `final_hash` obtained independently. The record MUST be sealed with exactly this value. The CLI option `--seal` MUST be `sha256:` followed by 64 lowercase hexadecimal characters; any other value (including uppercase hex) is a usage error with exit code 2.
 - `trustedKeys`: public keys by participant id, obtained independently. Signatures are checked against these instead of the keys in the header, and an event by a participant with a trusted key MUST be signed. Participants without a trusted key are checked against the keys in the header.
 - `requireSeal`: fail if the record is not sealed.
 - `requireSignatures`: fail if any event or the seal is unsigned. Without `trustedKeys`, this establishes only that the record is signed and internally consistent, not who signed it.
