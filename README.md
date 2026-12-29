@@ -198,7 +198,7 @@ Error kinds: `edited`, `deleted`, `inserted`, `reordered`, `bad_signature`, `tru
 | The first entry doesn't link to the header, the header is invalid, or an external agent handoff has no disclosure | `bad_header` |
 | A signature doesn't verify | `bad_signature` |
 | The seal covers more entries than are present | `truncated` |
-| The file isn't valid JSON, has duplicate keys, or an entry is missing required fields | `malformed` |
+| The file isn't valid JSON, has duplicate keys, is nested more than 64 levels deep, or an entry is missing required fields | `malformed` |
 
 ## Record format
 

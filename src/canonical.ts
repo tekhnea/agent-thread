@@ -7,6 +7,39 @@ export class CanonicalizationError extends Error {
   override name = "CanonicalizationError";
 }
 
+/** Maximum number of nested objects and arrays. The outermost container has depth 1. */
+export const MAX_JSON_DEPTH = 64;
+const DEPTH_MESSAGE = `JSON nesting is too deep (maximum depth ${MAX_JSON_DEPTH})`;
+
+export class JsonDepthError extends SyntaxError {
+  override name = "JsonDepthError";
+  constructor() {
+    super(DEPTH_MESSAGE);
+  }
+}
+
+/** Check the depth of an in-memory value without recursion. */
+export function checkJsonDepth(value: unknown): void {
+  const stack: { value: unknown; depth: number }[] = [{ value, depth: 1 }];
+  while (stack.length > 0) {
+    const item = stack.pop()!;
+    const v = item.value;
+    if (typeof v !== "object" || v === null) continue;
+    if (item.depth > MAX_JSON_DEPTH) throw new CanonicalizationError(DEPTH_MESSAGE);
+    if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) {
+        const child: unknown = v[i];
+        if (typeof child === "object" && child !== null) stack.push({ value: child, depth: item.depth + 1 });
+      }
+    } else {
+      for (const key of Object.keys(v)) {
+        const child = (v as Record<string, unknown>)[key];
+        if (typeof child === "object" && child !== null) stack.push({ value: child, depth: item.depth + 1 });
+      }
+    }
+  }
+}
+
 /** Largest integer that round-trips exactly through an IEEE-754 double. */
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 
@@ -18,7 +51,7 @@ export function canonicalize(value: unknown): string {
   return serialize(value, "$");
 }
 
-function serialize(value: unknown, path: string): string {
+function serialize(value: unknown, path: string, depth = 1): string {
   if (value === null) return "null";
   switch (typeof value) {
     case "boolean":
@@ -33,12 +66,13 @@ function serialize(value: unknown, path: string): string {
     default:
       throw new CanonicalizationError(`${path}: ${typeof value} is not a JSON value`);
   }
+  if (depth > MAX_JSON_DEPTH) throw new CanonicalizationError(DEPTH_MESSAGE);
   if (Array.isArray(value)) {
     const parts: string[] = [];
     for (let i = 0; i < value.length; i++) {
       const item = value[i];
       if (item === undefined) throw new CanonicalizationError(`${path}[${i}]: undefined array item`);
-      parts.push(serialize(item, `${path}[${i}]`));
+      parts.push(serialize(item, `${path}[${i}]`, depth + 1));
     }
     return "[" + parts.join(",") + "]";
   }
@@ -55,7 +89,7 @@ function serialize(value: unknown, path: string): string {
     const v = obj[key];
     if (v === undefined) continue; // same as JSON.stringify: undefined properties are omitted
     checkString(key, path);
-    parts.push(JSON.stringify(key) + ":" + serialize(v, `${path}.${key}`));
+    parts.push(JSON.stringify(key) + ":" + serialize(v, `${path}.${key}`, depth + 1));
   }
   return "{" + parts.join(",") + "}";
 }
@@ -92,6 +126,7 @@ function checkString(s: string, path: string): void {
  */
 export function parseJsonStrict(text: string): unknown {
   let i = 0;
+  let depth = 0;
   const n = text.length;
 
   function fail(msg: string): never {
@@ -108,8 +143,15 @@ export function parseJsonStrict(text: string): unknown {
     ws();
     if (i >= n) fail("Unexpected end of JSON");
     const c = text[i]!;
-    if (c === "{") return object();
-    if (c === "[") return array();
+    if (c === "{" || c === "[") {
+      if (depth >= MAX_JSON_DEPTH) throw new JsonDepthError();
+      depth++;
+      try {
+        return c === "{" ? object() : array();
+      } finally {
+        depth--;
+      }
+    }
     if (c === '"') return string();
     if (text.startsWith("true", i)) { i += 4; return true; }
     if (text.startsWith("false", i)) { i += 5; return false; }

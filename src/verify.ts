@@ -1,4 +1,4 @@
-import { CanonicalizationError, canonicalize, parseJsonStrict } from "./canonical.js";
+import { CanonicalizationError, canonicalize, checkJsonDepth, JsonDepthError, parseJsonStrict } from "./canonical.js";
 import { decodePublicKey, eventSigningBytes, isHash, sealSigningBytes, verifyBytes, hashCanonical } from "./crypto.js";
 import { computeEventHash, effectiveScope, headerHash } from "./record.js";
 import {
@@ -86,14 +86,17 @@ export function verifyRecord(input: unknown, options: VerifyOptions = {}): Verif
     try {
       record = parseJsonStrict(text.replace(/^\uFEFF/, ""));
     } catch (e) {
-      ctx.fail("malformed", null, `File is not valid JSON: ${(e as Error).message}`);
+      ctx.fail("malformed", null, e instanceof JsonDepthError ? e.message + "." : `File is not valid JSON: ${(e as Error).message}`);
       return ctx.result();
     }
   }
   try {
+    if (isObj(record) && typeof input !== "string" && !(input instanceof Uint8Array)) checkJsonDepth(record);
     verifyInner(record, options, ctx);
   } catch (e) {
-    if (e instanceof CanonicalizationError) {
+    if (e instanceof CanonicalizationError && e.message.startsWith("JSON nesting is too deep")) {
+      ctx.fail("malformed", null, e.message + ".");
+    } else if (e instanceof CanonicalizationError) {
       ctx.fail("malformed", null, `Record contains a value that cannot be canonicalized: ${e.message}`);
     } else {
       throw e;
