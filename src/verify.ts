@@ -112,7 +112,16 @@ function verifyInner(record: unknown, options: VerifyOptions, ctx: Ctx): void {
     return;
   }
   for (const k of Object.keys(record)) {
-    if (!RECORD_FIELDS.has(k)) ctx.warnings.push(`Unknown top-level field '${k}' is ignored (not covered by any hash).`);
+    if (!RECORD_FIELDS.has(k)) {
+      const name = k.length > 80 ? k.slice(0, 80) + "…" : k;
+      ctx.fail(
+        "malformed",
+        null,
+        `Unknown top-level field '${name}': a record may only contain 'header', 'events' and 'seal'. ` +
+          "Top-level fields other than these are not covered by any hash.",
+      );
+      return;
+    }
   }
   if (!isObj(record.header)) {
     ctx.fail("bad_header", null, "Record has no 'header' object.");

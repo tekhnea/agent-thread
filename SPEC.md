@@ -24,6 +24,8 @@ A record is a JSON object:
 - `events` (required): the append-only list of things that happened, in order. MAY be empty.
 - `seal` (optional): a statement of the final hash and the number of events, optionally signed. Lets a verifier detect events removed from, or added to, the end.
 
+These are the only allowed top-level fields. A record MUST NOT contain any other top-level field, and a verifier MUST reject such a record as `malformed`. Top-level fields other than `header`, `events` and `seal` are not covered by any hash, so accepting them would let unprotected content pass verification. Extensions MUST be placed inside `header`, a participant, or an event, where they are hashed.
+
 Each event contains the hash of the event before it (`prev_hash`), so any change to an earlier event breaks the link. The first event links to the header.
 
 ## 2. Header
@@ -208,7 +210,7 @@ It returns `{ ok, errors, warnings, summary }`. It stops at the **first** break 
 Procedure:
 
 1. Parse the JSON strictly (reject duplicate keys and nesting deeper than 64 levels). Failure: `malformed`.
-2. Check the record shape and the header (section 2), including the external disclosure rule (section 6). Failure: `bad_header` for header problems, `malformed` for shape problems.
+2. Check the record shape, rejecting unknown top-level fields (section 1), and the header (section 2), including the external disclosure rule (section 6). Failure: `bad_header` for header problems, `malformed` for shape problems.
 3. If a seal is present, check its shape. Failure: `malformed`.
 4. Walk the events in array order. For the event at position i (1-based), the expected `seq` is i. If a seal is present, only the first `seal.event_count` events are walked; any events after that are reported in step 5.
    1. `seq` missing or invalid: `malformed`.
@@ -237,4 +239,4 @@ Classification is best-effort. A tamperer who changes several things at once may
 
 ## 11. Future versions
 
-The format identifier carries the version. Later versions may add co-signatures by the other side, countersignatures or receipts from a neutral log, and protocol messages for the multi-turn loop. Unknown fields are preserved and hashed, so adding optional fields does not change how existing fields are verified.
+The format identifier carries the version. Later versions may add co-signatures by the other side, countersignatures or receipts from a neutral log, and protocol messages for the multi-turn loop. Unknown fields inside the header, participants and events are preserved and hashed, so adding optional fields there does not change how existing fields are verified. Adding a new top-level field requires a new format version, because v0 verifiers reject unknown top-level fields.

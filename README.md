@@ -198,13 +198,13 @@ Error kinds: `edited`, `deleted`, `inserted`, `reordered`, `bad_signature`, `tru
 | The first entry doesn't link to the header, the header is invalid, or an external agent handoff has no disclosure | `bad_header` |
 | A signature doesn't verify | `bad_signature` |
 | The seal covers more entries than are present | `truncated` |
-| The file isn't valid JSON, has duplicate keys, is nested more than 64 levels deep, or an entry is missing required fields | `malformed` |
+| The file isn't valid JSON, has unknown top-level fields, duplicate keys, is nested more than 64 levels deep, or an entry is missing required fields | `malformed` |
 
 ## Record format
 
 See [SPEC.md](SPEC.md) for the full definition: header, events, canonical JSON, hashing, signatures, seals, disclosure, and verification rules.
 
-In short, a record has a **header** (format `tekhnea.handoff/v0`, handoff id, participants with `kind` human or agent and a `side`, optional public keys, disclosure), an append-only list of **events** (`seq`, `type`, `actor`, `actor_kind`, `on_behalf_of`, `ts`, `body`, `prev_hash`, `hash`, optional `signature`), and an optional **seal**.
+In short, a record has a **header** (format `tekhnea.handoff/v0`, handoff id, participants with `kind` human or agent and a `side`, optional public keys, disclosure), an append-only list of **events** (`seq`, `type`, `actor`, `actor_kind`, `on_behalf_of`, `ts`, `body`, `prev_hash`, `hash`, optional `signature`), and an optional **seal**. These are the only allowed top-level fields; any other top-level field fails as `malformed`, because it would not be covered by a hash. Put extensions inside the header or an event.
 
 Event types: `opened`, `message`, `clarify`, `proposal`, `counter`, `decision`, `escalation`, `file_ref`, `closed`, plus any extension type. An `escalation` carries `body.reason`: `money`, `legal`, `low_confidence`, or `human_request`.
 

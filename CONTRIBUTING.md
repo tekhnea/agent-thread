@@ -31,7 +31,7 @@ npm run vectors:build # regenerates test-vectors/ from examples/
 
 ## Changes to the record format
 
-The format identifier `tekhnea.handoff/v0` is a compatibility promise. Changes that would make an existing valid record fail, or change its hashes or signatures, need a new format version. Adding optional fields is fine, because unknown fields are preserved and hashed. If you are unsure, open a "Spec question" issue.
+The format identifier `tekhnea.handoff/v0` is a compatibility promise. Changes that would make an existing valid record fail, or change its hashes or signatures, need a new format version. Adding optional fields inside the header, participants or events is fine, because unknown fields there are preserved and hashed. Unknown top-level fields are rejected. If you are unsure, open a "Spec question" issue.
 
 Published test vectors live in [`test-vectors/`](test-vectors/). If you are writing a verifier in another language, results that disagree with the vectors are very welcome as issues.
 
