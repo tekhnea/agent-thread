@@ -34,7 +34,20 @@ function isNonEmptyString(v: unknown): v is string {
   return typeof v === "string" && v.length > 0;
 }
 function isTs(v: unknown): boolean {
-  return typeof v === "string" && TS_RE.test(v) && !Number.isNaN(Date.parse(v));
+  if (typeof v !== "string") return false;
+  const m = TS_RE.exec(v);
+  if (!m || m[0] !== v) return false;
+  const year = Number(v.slice(0, 4));
+  const month = Number(v.slice(5, 7));
+  const day = Number(v.slice(8, 10));
+  const hour = Number(v.slice(11, 13));
+  const minute = Number(v.slice(14, 16));
+  const second = Number(v.slice(17, 19));
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!;
+  if (day > days || hour > 23 || minute > 59 || second > 59) return false;
+  return !Number.isNaN(Date.parse(v));
 }
 function short(h: unknown): string {
   return typeof h === "string" ? h.slice(0, 19) + "…" : String(h);

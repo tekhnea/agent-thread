@@ -71,6 +71,8 @@ A **hash** is the string `"sha256:"` followed by 64 lowercase hexadecimal charac
 
 Other event fields are allowed as extensions and are covered by the event hash.
 
+**Timestamps.** `header.created_at`, `events[].ts` and `seal.sealed_at` MUST use `YYYY-MM-DDTHH:MM:SS`, optionally followed by a decimal point and 1 to 9 fractional digits, and end with `Z` or a numeric offset `+HH:MM` or `-HH:MM`. The date MUST exist in the Gregorian calendar (including its leap-year rules). Hours are 00–23 and minutes and seconds are 00–59; this format does not support leap seconds. Offsets range from 00 to 23 hours and 00 to 59 minutes. An invalid timestamp fails as `bad_header` for the header and `malformed` for an event or seal.
+
 ### 3.1 Event types
 
 | Type | Meaning | Typical body fields |
