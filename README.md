@@ -185,7 +185,7 @@ const result = verifyRecord(record /*, { expectedSeal, trustedKeys, requireSeal,
 // { ok: boolean, errors: [{ seq, kind, message }], warnings: string[], summary: {...} }
 ```
 
-`verifyRecord` accepts a record object or the JSON text of a file. `createRecord`, `appendEvent` and `sealRecord` return new objects and never modify their input.
+`verifyRecord` accepts a record object, the JSON text of a file, or the file's bytes (`Uint8Array`), which must be valid UTF-8. `createRecord`, `appendEvent` and `sealRecord` return new objects and never modify their input.
 
 Error kinds: `edited`, `deleted`, `inserted`, `reordered`, `bad_signature`, `truncated`, `bad_header`, `malformed`. The verifier stops at the first break and classifies it as best it can:
 
@@ -198,7 +198,7 @@ Error kinds: `edited`, `deleted`, `inserted`, `reordered`, `bad_signature`, `tru
 | The first entry doesn't link to the header, the header is invalid, or an external agent handoff has no disclosure | `bad_header` |
 | A signature doesn't verify | `bad_signature` |
 | The seal covers more entries than are present | `truncated` |
-| The file isn't valid JSON, has unknown top-level fields, duplicate keys, is nested more than 64 levels deep, or an entry is missing required fields | `malformed` |
+| The file isn't valid UTF-8, isn't valid JSON, has unknown top-level fields, duplicate keys, is nested more than 64 levels deep, or an entry is missing required fields | `malformed` |
 
 ## Record format
 

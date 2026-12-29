@@ -104,15 +104,21 @@ function loadTrustedKeys(a: Args): Record<string, string> | undefined | string {
   const keys: Record<string, string> = Object.create(null) as Record<string, string>;
   const entries: [string, unknown][] = [];
   for (const file of a.trustedKeyFiles) {
-    let text: string;
+    let bytes: Buffer;
     try {
-      text = readFileSync(file, "utf8");
+      bytes = readFileSync(file);
     } catch (e) {
       return `cannot read trusted keys file ${file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`;
     }
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      return `trusted keys file ${file} is not valid UTF-8: invalid encoding`;
+    }
     let data: unknown;
     try {
-      data = parseJsonStrict(text.replace(/^\uFEFF/, ""));
+      data = parseJsonStrict(text);
     } catch (e) {
       return `trusted keys file ${file} is not valid JSON: ${(e as Error).message}`;
     }
@@ -171,9 +177,9 @@ export function main(argv: string[]): number {
   let exit = 0;
   const jsonOut: unknown[] = [];
   for (const file of parsed.files) {
-    let text: string;
+    let bytes: Buffer;
     try {
-      text = file === "-" ? readFileSync(0, "utf8") : readFileSync(file, "utf8");
+      bytes = file === "-" ? readFileSync(0) : readFileSync(file);
     } catch (e) {
       const msg = `cannot read ${file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`;
       if (parsed.json) jsonOut.push({ file, ok: false, errors: [{ seq: null, kind: "malformed", message: msg }], warnings: [] });
@@ -181,7 +187,7 @@ export function main(argv: string[]): number {
       exit = 2;
       continue;
     }
-    const result = verifyRecord(text, {
+    const result = verifyRecord(bytes, {
       ...(parsed.seal !== undefined ? { expectedSeal: parsed.seal } : {}),
       requireSeal: parsed.requireSeal,
       requireSignatures: parsed.requireSignatures,
@@ -192,7 +198,7 @@ export function main(argv: string[]): number {
     } else if (trustedKeys !== undefined) {
       // Inspect a verified record to warn about signatures checked only against embedded keys.
       if (result.ok) {
-        const rec = parseJsonStrict(text.replace(/^\uFEFF/, "")) as {
+        const rec = parseJsonStrict(bytes.toString("utf8").replace(/^\uFEFF/, "")) as {
           events: { actor: string; signature?: unknown }[];
           seal?: { signature?: { by: string } };
         };

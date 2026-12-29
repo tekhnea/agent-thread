@@ -135,6 +135,8 @@ Restrictions (a record that breaks one is rejected as `malformed`):
 
 **Nesting depth.** A record file or in-memory record MUST NOT contain more than 64 nested levels of objects and arrays. The outermost record object is depth 1. Brackets inside strings do not count. A deeper value is rejected as `malformed`, with a message that JSON nesting is too deep. The same limit applies to canonicalization.
 
+**Encoding.** A record file MUST be valid UTF-8. Verifiers reading bytes MUST reject invalid UTF-8 as `malformed` and report an encoding error before parsing or checking hashes; invalid bytes MUST NOT be replaced with U+FFFD. A leading UTF-8 byte order mark is accepted and ignored. A validly encoded U+FFFD character within a JSON string is ordinary text.
+
 **Duplicate keys.** A JSON text with duplicate object keys is rejected as `malformed`, because parsers disagree on which value wins. `JSON.parse` silently keeps the last one, so verifiers MUST parse record files with a parser that detects duplicates.
 
 ## 5. Hashes and chaining
@@ -209,7 +211,7 @@ It returns `{ ok, errors, warnings, summary }`. It stops at the **first** break 
 
 Procedure:
 
-1. Parse the JSON strictly (reject duplicate keys and nesting deeper than 64 levels). Failure: `malformed`.
+1. Decode file bytes as UTF-8 (failure: `malformed`), then parse the JSON strictly (reject duplicate keys and nesting deeper than 64 levels). Failure: `malformed`.
 2. Check the record shape, rejecting unknown top-level fields (section 1), and the header (section 2), including the external disclosure rule (section 6). Failure: `bad_header` for header problems, `malformed` for shape problems.
 3. If a seal is present, check its shape. Failure: `malformed`.
 4. Walk the events in array order. For the event at position i (1-based), the expected `seq` is i. If a seal is present, only the first `seal.event_count` events are walked; any events after that are reported in step 5.

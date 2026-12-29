@@ -75,14 +75,24 @@ class Ctx {
 }
 
 /**
- * Verify a handoff record. Accepts the parsed record or the raw JSON text.
+ * Verify a handoff record. Accepts the parsed record, the raw JSON text, or UTF-8 bytes.
  * Stops at the first break in the chain and classifies it as best it can.
  */
 export function verifyRecord(input: unknown, options: VerifyOptions = {}): VerifyResult {
   const ctx = new Ctx();
   let record: unknown = input;
   if (typeof input === "string" || input instanceof Uint8Array) {
-    const text = typeof input === "string" ? input : new TextDecoder("utf-8", { fatal: false }).decode(input);
+    let text: string;
+    if (typeof input === "string") {
+      text = input;
+    } else {
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(input);
+      } catch {
+        ctx.fail("malformed", null, "File is not valid UTF-8: invalid encoding.");
+        return ctx.result();
+      }
+    }
     try {
       record = parseJsonStrict(text.replace(/^\uFEFF/, ""));
     } catch (e) {
