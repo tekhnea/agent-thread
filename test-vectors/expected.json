@@ -1,0 +1,268 @@
+{
+  "format": "tekhnea.handoff/v0",
+  "verifier": "tekhnea-verify 0.1.0",
+  "note": "Each vector is verified with default options (no --seal, no trusted keys). 'code' is the error kind in upper case as printed by the CLI; 'event' is the event number the CLI prints after 'at event'.",
+  "trusted_keys_test_only": {
+    "northwind-buyer-agent": "ed25519:_CrHMdYaRqkUZLLzVsRF-6WKZI8mUwHvLzJ1HKzRRm4",
+    "fabrikam-ar-agent": "ed25519:gn6EFjg-GS-UbmbRsGesWdtE1xwpWx1o6mGMLQyk0kI",
+    "dana-okafor": "ed25519:4hHQSUpmZg-RtvrqZ-Wn1Q3eYhQSeWTnpKYlye4CLkM",
+    "sam-reyes": "ed25519:jttTmPmhoD_x6D0cTIzgI9Tm9j5wRyE31v56n4f-NDc"
+  },
+  "seal_of_clean_record": "sha256:2e7fba9e521f5ac374605f7d88a0c997da16eefe7f7b2d4058dc3223d5587440",
+  "vectors": [
+    {
+      "file": "clean-net-terms.json",
+      "description": "Unmodified record: 11 signed events, signed seal, external handoff with disclosure.",
+      "expected": {
+        "ok": true,
+        "result": "PASS",
+        "code": null,
+        "event": null,
+        "exit_code": 0,
+        "cli_output": [
+          "PASS  test-vectors/clean-net-terms.json",
+          "      11 events, sealed, 11 signed events, signed seal, external handoff",
+          "      handoff: hnd_2026_invoice_4471_terms",
+          "      disclosure: AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        ]
+      },
+      "verifier_result": {
+        "ok": true,
+        "errors": [],
+        "warnings": [],
+        "summary": {
+          "handoff_id": "hnd_2026_invoice_4471_terms",
+          "scope": "external",
+          "events": 11,
+          "sealed": true,
+          "signed_events": 11,
+          "seal_signed": true,
+          "agent_disclosed": true,
+          "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        }
+      }
+    },
+    {
+      "file": "tampered-edited-message.json",
+      "description": "Event 5 (a message by fabrikam-ar-agent) had its text rewritten after signing.",
+      "expected": {
+        "ok": false,
+        "result": "FAIL",
+        "code": "EDITED",
+        "event": 5,
+        "exit_code": 1,
+        "cli_output": [
+          "FAIL  test-vectors/tampered-edited-message.json",
+          "      EDITED at event 5",
+          "      Event 5 (message by fabrikam-ar-agent) was edited: its content does not match its stored hash (stored sha256:ad49adb9cc7e…, recomputed sha256:931747c0b21b…)."
+        ]
+      },
+      "verifier_result": {
+        "ok": false,
+        "errors": [
+          {
+            "seq": 5,
+            "kind": "edited",
+            "message": "Event 5 (message by fabrikam-ar-agent) was edited: its content does not match its stored hash (stored sha256:ad49adb9cc7e…, recomputed sha256:931747c0b21b…)."
+          }
+        ],
+        "warnings": [],
+        "summary": {
+          "handoff_id": "hnd_2026_invoice_4471_terms",
+          "scope": "external",
+          "events": 11,
+          "sealed": true,
+          "signed_events": 4,
+          "seal_signed": false,
+          "agent_disclosed": true,
+          "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        }
+      }
+    },
+    {
+      "file": "tampered-deleted-event.json",
+      "description": "Event 7 (the supplier's counter-offer) was removed.",
+      "expected": {
+        "ok": false,
+        "result": "FAIL",
+        "code": "DELETED",
+        "event": 8,
+        "exit_code": 1,
+        "cli_output": [
+          "FAIL  test-vectors/tampered-deleted-event.json",
+          "      DELETED at event 8",
+          "      Event(s) 7 missing: expected event 7 at position 7 but found event 8, and event 7 does not appear anywhere in the record."
+        ]
+      },
+      "verifier_result": {
+        "ok": false,
+        "errors": [
+          {
+            "seq": 8,
+            "kind": "deleted",
+            "message": "Event(s) 7 missing: expected event 7 at position 7 but found event 8, and event 7 does not appear anywhere in the record."
+          }
+        ],
+        "warnings": [],
+        "summary": {
+          "handoff_id": "hnd_2026_invoice_4471_terms",
+          "scope": "external",
+          "events": 10,
+          "sealed": true,
+          "signed_events": 6,
+          "seal_signed": false,
+          "agent_disclosed": true,
+          "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        }
+      }
+    },
+    {
+      "file": "tampered-inserted-event.json",
+      "description": "A copy of event 3 was pasted in as an extra turn.",
+      "expected": {
+        "ok": false,
+        "result": "FAIL",
+        "code": "INSERTED",
+        "event": 3,
+        "exit_code": 1,
+        "cli_output": [
+          "FAIL  test-vectors/tampered-inserted-event.json",
+          "      INSERTED at event 3",
+          "      Duplicate event number: event 3 appears at position 3 and again at position 6, where event 6 was expected. An event was inserted or duplicated."
+        ]
+      },
+      "verifier_result": {
+        "ok": false,
+        "errors": [
+          {
+            "seq": 3,
+            "kind": "inserted",
+            "message": "Duplicate event number: event 3 appears at position 3 and again at position 6, where event 6 was expected. An event was inserted or duplicated."
+          }
+        ],
+        "warnings": [],
+        "summary": {
+          "handoff_id": "hnd_2026_invoice_4471_terms",
+          "scope": "external",
+          "events": 12,
+          "sealed": true,
+          "signed_events": 5,
+          "seal_signed": false,
+          "agent_disclosed": true,
+          "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        }
+      }
+    },
+    {
+      "file": "tampered-reordered-events.json",
+      "description": "Event 8 (the escalation) was moved before event 7 (the counter-offer).",
+      "expected": {
+        "ok": false,
+        "result": "FAIL",
+        "code": "REORDERED",
+        "event": 8,
+        "exit_code": 1,
+        "cli_output": [
+          "FAIL  test-vectors/tampered-reordered-events.json",
+          "      REORDERED at event 8",
+          "      Events are out of order: expected event 7 at position 7 but found event 8; event 7 is at position 8."
+        ]
+      },
+      "verifier_result": {
+        "ok": false,
+        "errors": [
+          {
+            "seq": 8,
+            "kind": "reordered",
+            "message": "Events are out of order: expected event 7 at position 7 but found event 8; event 7 is at position 8."
+          }
+        ],
+        "warnings": [],
+        "summary": {
+          "handoff_id": "hnd_2026_invoice_4471_terms",
+          "scope": "external",
+          "events": 11,
+          "sealed": true,
+          "signed_events": 6,
+          "seal_signed": false,
+          "agent_disclosed": true,
+          "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        }
+      }
+    },
+    {
+      "file": "tampered-truncated-sealed.json",
+      "description": "Events 9-11, including both human decisions and the close, were cut off; the seal was left in place.",
+      "expected": {
+        "ok": false,
+        "result": "FAIL",
+        "code": "TRUNCATED",
+        "event": 8,
+        "exit_code": 1,
+        "cli_output": [
+          "FAIL  test-vectors/tampered-truncated-sealed.json",
+          "      TRUNCATED at event 8",
+          "      Record is truncated: the seal covers 11 event(s) but only 8 are present. 3 event(s) were removed from the end."
+        ]
+      },
+      "verifier_result": {
+        "ok": false,
+        "errors": [
+          {
+            "seq": 8,
+            "kind": "truncated",
+            "message": "Record is truncated: the seal covers 11 event(s) but only 8 are present. 3 event(s) were removed from the end."
+          }
+        ],
+        "warnings": [],
+        "summary": {
+          "handoff_id": "hnd_2026_invoice_4471_terms",
+          "scope": "external",
+          "events": 8,
+          "sealed": true,
+          "signed_events": 8,
+          "seal_signed": false,
+          "agent_disclosed": true,
+          "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        }
+      }
+    },
+    {
+      "file": "tampered-bad-signature.json",
+      "description": "One character of the signature on event 7 was changed.",
+      "expected": {
+        "ok": false,
+        "result": "FAIL",
+        "code": "BAD_SIGNATURE",
+        "event": 7,
+        "exit_code": 1,
+        "cli_output": [
+          "FAIL  test-vectors/tampered-bad-signature.json",
+          "      BAD_SIGNATURE at event 7",
+          "      Event 7 (counter by fabrikam-ar-agent) has an invalid signature: it was not signed by fabrikam-ar-agent's key, or was changed after signing."
+        ]
+      },
+      "verifier_result": {
+        "ok": false,
+        "errors": [
+          {
+            "seq": 7,
+            "kind": "bad_signature",
+            "message": "Event 7 (counter by fabrikam-ar-agent) has an invalid signature: it was not signed by fabrikam-ar-agent's key, or was changed after signing."
+          }
+        ],
+        "warnings": [],
+        "summary": {
+          "handoff_id": "hnd_2026_invoice_4471_terms",
+          "scope": "external",
+          "events": 11,
+          "sealed": true,
+          "signed_events": 6,
+          "seal_signed": false,
+          "agent_disclosed": true,
+          "disclosure_label": "AI agents are taking part in this handoff on behalf of Northwind Traders and Fabrikam Components. People approve any change to payment terms."
+        }
+      }
+    }
+  ]
+}
