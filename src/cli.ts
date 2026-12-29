@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { renderShareBundle } from "./viewer-build.js";
 import { verifyRecord } from "./verify.js";
 import type { VerifyResult } from "./types.js";
 
@@ -15,6 +18,8 @@ Options:
   --seal <sha256:...>     Expected seal final_hash, obtained independently (e.g. from the other side)
   --require-seal          Fail if the record is not sealed
   --require-signatures    Fail if any event or the seal is unsigned
+  --render                Write a standalone HTML share bundle with the record embedded
+                          to standard output (one record): tekhnea-verify --render r.json > record.html
   -h, --help              Show this help
   -v, --version           Show version
 
@@ -27,17 +32,19 @@ interface Args {
   seal?: string;
   requireSeal: boolean;
   requireSignatures: boolean;
+  render: boolean;
   help: boolean;
   version: boolean;
 }
 
 function parseArgs(argv: string[]): Args | string {
-  const a: Args = { files: [], json: false, requireSeal: false, requireSignatures: false, help: false, version: false };
+  const a: Args = { files: [], json: false, requireSeal: false, requireSignatures: false, render: false, help: false, version: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--json") a.json = true;
     else if (arg === "--require-seal") a.requireSeal = true;
     else if (arg === "--require-signatures") a.requireSignatures = true;
+    else if (arg === "--render") a.render = true;
     else if (arg === "-h" || arg === "--help") a.help = true;
     else if (arg === "-v" || arg === "--version") a.version = true;
     else if (arg === "--seal") {
@@ -99,6 +106,7 @@ export function main(argv: string[]): number {
     process.stderr.write(`tekhnea-verify: no record file given\n\n${HELP}`);
     return 2;
   }
+  if (parsed.render) return render(parsed);
   let exit = 0;
   const jsonOut: unknown[] = [];
   for (const file of parsed.files) {
@@ -128,3 +136,44 @@ export function main(argv: string[]): number {
 }
 
 process.exitCode = main(process.argv.slice(2));
+
+function render(parsed: Args): number {
+  if (parsed.files.length !== 1) {
+    process.stderr.write("tekhnea-verify: --render takes exactly one record file\n");
+    return 2;
+  }
+  if (parsed.json) {
+    process.stderr.write("tekhnea-verify: --render cannot be combined with --json\n");
+    return 2;
+  }
+  const file = parsed.files[0]!;
+  let text: string;
+  try {
+    text = file === "-" ? readFileSync(0, "utf8") : readFileSync(file, "utf8");
+  } catch (e) {
+    process.stderr.write(`tekhnea-verify: cannot read ${file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}\n`);
+    return 2;
+  }
+  const here = dirname(fileURLToPath(import.meta.url));
+  let viewer: string;
+  try {
+    viewer = readFileSync(join(here, "..", "..", "viewer", "index.html"), "utf8");
+  } catch {
+    process.stderr.write("tekhnea-verify: viewer/index.html is missing from this installation\n");
+    return 2;
+  }
+  // The bundle is written even if the record fails verification, so both sides can see the failure.
+  process.stdout.write(renderShareBundle(text, viewer));
+  const result = verifyRecord(text, {
+    ...(parsed.seal !== undefined ? { expectedSeal: parsed.seal } : {}),
+    requireSeal: parsed.requireSeal,
+    requireSignatures: parsed.requireSignatures,
+  });
+  if (!result.ok) {
+    const e = result.errors[0]!;
+    process.stderr.write(`FAIL ${file}: ${e.kind.toUpperCase()}${e.seq === null ? "" : " at event " + e.seq} (share bundle still written)\n`);
+    return 1;
+  }
+  process.stderr.write(`PASS ${file}\n`);
+  return 0;
+}

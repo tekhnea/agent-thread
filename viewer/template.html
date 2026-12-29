@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; font-src 'none'">
+<title>agent-thread shared record</title>
+<style>
+  :root { --ink:#1f2933; --muted:#52606d; --line:#d9e2ec; --bg:#f7f8fa; --card:#fff;
+          --pass:#0b6b3a; --passbg:#e6f4ec; --fail:#9b1c1c; --failbg:#fdecec; --agent:#3b4a6b; --agentbg:#eef1f7; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 20px 16px 60px; }
+  header.top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  header.top h1 { font-size:20px; margin:0; }
+  header.top .sub { color:var(--muted); font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:14px 0; }
+  .loader label { font-weight:600; }
+  .loader textarea { width:100%; min-height:70px; margin-top:8px; font:12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  button { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid #9aa5b1; background:#fff; cursor:pointer; }
+  .banner { border-radius:10px; padding:16px 18px; margin:14px 0; border:2px solid var(--agent); background:var(--agentbg); }
+  .banner .tag { display:inline-block; font-weight:700; letter-spacing:.02em; text-transform:uppercase; font-size:12px; color:#fff; background:var(--agent); padding:3px 8px; border-radius:4px; }
+  .banner .sentence { font-size:18px; font-weight:600; margin:8px 0 4px; }
+  .banner .verify { color:var(--muted); font-size:13px; word-break:break-all; }
+  .banner.none { border-color:var(--line); background:#fff; }
+  .banner.missing { border-color:var(--fail); background:var(--failbg); }
+  .verdict { border-radius:10px; padding:16px 18px; margin:14px 0; border:2px solid; }
+  .verdict.pass { border-color:var(--pass); background:var(--passbg); }
+  .verdict.fail { border-color:var(--fail); background:var(--failbg); }
+  .verdict .big { font-size:26px; font-weight:800; }
+  .verdict.pass .big { color:var(--pass); }
+  .verdict.fail .big { color:var(--fail); }
+  .verdict .msg { margin-top:4px; }
+  .verdict ul { margin:8px 0 0 18px; padding:0; color:var(--muted); font-size:13px; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  .sides { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:12px; }
+  .side { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .side h3 { margin:0 0 6px; font-size:14px; }
+  .p { display:flex; gap:8px; align-items:baseline; padding:3px 0; }
+  .kind { font-size:11px; font-weight:700; text-transform:uppercase; border-radius:4px; padding:1px 6px; border:1px solid var(--line); color:var(--muted); }
+  .kind.agent { color:#fff; background:var(--agent); border-color:var(--agent); }
+  .small { color:var(--muted); font-size:12px; }
+  ol.timeline { list-style:none; margin:0; padding:0; }
+  ol.timeline li { border-left:3px solid var(--line); padding:6px 0 12px 14px; margin-left:6px; position:relative; }
+  ol.timeline li.problem { border-left-color:var(--fail); background:var(--failbg); }
+  ol.timeline li.after { opacity:.75; }
+  .ev-head { display:flex; gap:8px; flex-wrap:wrap; align-items:baseline; }
+  .seq { font-weight:700; }
+  .type { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; background:#f0f2f5; padding:0 5px; border-radius:4px; }
+  .body { white-space:pre-wrap; margin-top:4px; word-break:break-word; }
+  .evlabel { display:inline-block; margin-top:4px; font-size:12px; color:var(--agent); background:var(--agentbg); border-radius:4px; padding:1px 6px; }
+  .flag { font-size:12px; font-weight:700; color:var(--fail); }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12.5px; word-break:break-all; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  footer { color:var(--muted); font-size:12.5px; margin-top:24px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>Shared handoff record</h1>
+    <div class="sub">agent-thread viewer · checks the record in your browser · nothing is uploaded</div>
+  </header>
+
+  <section class="card loader" id="loader">
+    <label for="file">Open a record</label>
+    <div class="row">
+      <input type="file" id="file" accept=".json,application/json">
+      <span class="small">or paste the record JSON below</span>
+    </div>
+    <textarea id="paste" placeholder='{"header": ..., "events": [...], "seal": ...}'></textarea>
+    <div class="row"><button id="check" type="button">Check pasted record</button><span class="small" id="loadmsg"></span></div>
+  </section>
+
+  <div id="result" class="hidden">
+    <section id="banner" class="banner" aria-live="polite"></section>
+    <section id="verdict" class="verdict" aria-live="polite"></section>
+    <section class="card" id="about"></section>
+    <section class="card"><h2>Participants</h2><div class="sides" id="sides"></div></section>
+    <section class="card"><h2>Timeline</h2><ol class="timeline" id="timeline"></ol></section>
+    <section class="card"><h2>Seal</h2><div id="seal"></div></section>
+    <details class="card"><summary>Record JSON</summary><pre class="mono" id="raw"></pre></details>
+  </div>
+
+  <footer>
+    A PASS means nothing in this copy was changed after it was written. The record is tamper-evident, not tamper-proof:
+    someone holding the file could rebuild the whole history, so compare the seal with the copy or label the other side shared,
+    and trust signatures only for keys you know belong to the participants.
+    Format <code>tekhnea.handoff/v0</code> · <a href="https://github.com/tekhnea/agent-thread">github.com/tekhnea/agent-thread</a>
+  </footer>
+</main>
+
+<!-- The verifier is inlined below by scripts/build-viewer.ts from viewer/verifier.js -->
+<script id="tekhnea-verifier">
+/* VERIFIER_START */
+/* VERIFIER_END */
+</script>
+
+<!-- Embedded record for a share bundle made with: tekhnea-verify --render record.json > record.html -->
+<script type="application/json" id="embedded-record">EMBEDDED_RECORD_PLACEHOLDER</script>
+
+<script id="tekhnea-viewer">
+(function () {
+  "use strict";
+  var V = globalThis.TekhneaVerifier;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+  function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+  function isObj(v) { return typeof v === "object" && v !== null && !Array.isArray(v); }
+
+  function sideNames(header) {
+    var d = header && header.disclosure;
+    return isObj(d) && isObj(d.side_names) ? d.side_names : {};
+  }
+  function sideLabel(header, side) {
+    var n = sideNames(header)[side];
+    return typeof n === "string" && n ? n : side;
+  }
+  function joinNames(names) {
+    if (names.length <= 1) return names[0] || "";
+    if (names.length === 2) return names[0] + " and " + names[1];
+    return names.slice(0, -1).join(", ") + ", and " + names[names.length - 1];
+  }
+
+  // Mirrors src/label.ts: default wording, stored label, and naming the sides whose agents take part.
+  var DEFAULT_ONE = "An AI agent is taking part in this handoff on behalf of {sides}.";
+  var DEFAULT_MANY = "AI agents are taking part in this handoff on behalf of {sides}.";
+
+  function disclosureView(record) {
+    var header = record.header;
+    var parts = Array.isArray(header.participants) ? header.participants.filter(isObj) : [];
+    var scope = V.effectiveScope(header);
+    var agents = parts.filter(function (p) { return p.kind === "agent"; });
+    var sides = [], ids = [];
+    agents.forEach(function (a) {
+      if (typeof a.side !== "string" || ids.indexOf(a.side) >= 0) return;
+      ids.push(a.side);
+      sides.push(sideLabel(header, a.side));
+    });
+    var d = header.disclosure;
+    var present = isObj(d) && d.agent_involved === true && typeof d.label === "string" && d.label.trim().length > 0;
+    var required = scope === "external" && agents.length > 0;
+    var label = null;
+    if (present) label = d.label;
+    else if (agents.length > 0) label = (agents.length === 1 ? DEFAULT_ONE : DEFAULT_MANY).split("{sides}").join(joinNames(sides) || "a participant");
+    if (label !== null && sides.length > 0) {
+      var lower = label.toLowerCase();
+      var unnamed = sides.filter(function (s, k) {
+        if (lower.indexOf(s.toLowerCase()) >= 0) return false;
+        var raw = ids[k] || s;
+        var stem = raw.split(".")[0] || "";
+        return !(stem.length >= 3 && raw.indexOf(".") >= 0 && lower.indexOf(stem.toLowerCase()) >= 0);
+      });
+      if (unnamed.length > 0) label = label.replace(/\s+$/, "") + " Agents involved: " + joinNames(sides) + ".";
+    }
+    var seal = isObj(record.seal) && typeof record.seal.final_hash === "string" ? record.seal.final_hash : null;
+    return { scope: scope, required: required, present: present, agents: agents, sides: sides, label: label, seal: seal,
+             involved: present || (isObj(d) && d.agent_involved === true) };
+  }
+
+  function renderBanner(record, result) {
+    var b = $("banner");
+    clear(b);
+    b.className = "banner";
+    var header = isObj(record) && isObj(record.header) ? record.header : null;
+    if (!header || !Array.isArray(header.participants)) {
+      b.className = "banner none";
+      b.appendChild(el("div", "sentence", "No disclosure information: this file is not a handoff record."));
+      return;
+    }
+    var v = disclosureView(record);
+    var id = typeof header.handoff_id === "string" ? header.handoff_id : "(unknown)";
+    if (v.required && !v.present) {
+      b.className = "banner missing";
+      b.appendChild(el("span", "tag", "Disclosure missing"));
+      b.appendChild(el("div", "sentence", "This external handoff involves an AI agent, but the record has no disclosure label. External parties must be told an agent is involved."));
+    } else if (v.involved || (v.required && v.present)) {
+      b.appendChild(el("span", "tag", "AI agent involved"));
+      b.appendChild(el("div", "sentence", v.label));
+      if (v.sides.length) b.appendChild(el("div", "small", "Sides with AI agents: " + v.sides.join(", ")));
+    } else if (v.agents.length > 0) {
+      b.className = "banner none";
+      b.appendChild(el("span", "tag", "Internal handoff"));
+      b.appendChild(el("div", "sentence", "AI agents took part in this internal handoff. No external disclosure is required."));
+    } else {
+      b.className = "banner none";
+      b.appendChild(el("div", "sentence", "No AI agent is listed as a participant in this handoff."));
+    }
+    var line = "Shared record " + id + (v.seal ? ", seal " + v.seal : " (not sealed)") + ".";
+    if (!result.ok) line += " This copy does not verify, so do not rely on it.";
+    b.appendChild(el("div", "verify", line));
+  }
+
+  function verdictText(result) {
+    if (result.ok) return "PASS";
+    var e = result.errors[0];
+    return "FAIL: " + e.kind.toUpperCase() + (e.seq === null ? "" : " at event " + e.seq);
+  }
+
+  function renderVerdict(result) {
+    var s = $("verdict");
+    clear(s);
+    s.className = "verdict " + (result.ok ? "pass" : "fail");
+    s.setAttribute("data-verdict", result.ok ? "PASS" : "FAIL");
+    if (!result.ok) {
+      s.setAttribute("data-code", result.errors[0].kind.toUpperCase());
+      s.setAttribute("data-event", result.errors[0].seq === null ? "" : String(result.errors[0].seq));
+    } else {
+      s.removeAttribute("data-code");
+      s.removeAttribute("data-event");
+    }
+    s.appendChild(el("div", "big", verdictText(result)));
+    if (result.ok) {
+      var m = result.summary;
+      var bits = [m.events + " event" + (m.events === 1 ? "" : "s"), m.sealed ? "sealed" : "not sealed",
+        m.signed_events + " signed event" + (m.signed_events === 1 ? "" : "s") + (m.seal_signed ? ", signed seal" : "")];
+      if (m.scope) bits.push(m.scope + " handoff");
+      s.appendChild(el("div", "msg", "Nothing in this copy was changed after it was written. " + bits.join(", ") + "."));
+    } else {
+      result.errors.forEach(function (e) { s.appendChild(el("div", "msg", e.message)); });
+    }
+    if (result.warnings.length) {
+      var ul = el("ul");
+      result.warnings.forEach(function (w) { ul.appendChild(el("li", null, "note: " + w)); });
+      s.appendChild(ul);
+    }
+  }
+
+  function renderAbout(record) {
+    var a = $("about");
+    clear(a);
+    var h = record.header;
+    a.appendChild(el("h2", null, typeof h.goal === "string" && h.goal ? h.goal : "Handoff"));
+    var scope = V.effectiveScope(h);
+    var dl = el("div", "small");
+    dl.textContent = "Record " + h.handoff_id + " · " + (scope || "unknown") + " · created " + h.created_at + " · format " + h.format;
+    a.appendChild(dl);
+  }
+
+  function renderSides(record) {
+    var box = $("sides");
+    clear(box);
+    var h = record.header;
+    var order = [], groups = {};
+    h.participants.filter(isObj).forEach(function (p) {
+      var s = String(p.side);
+      if (!groups[s]) { groups[s] = []; order.push(s); }
+      groups[s].push(p);
+    });
+    order.forEach(function (s) {
+      var card = el("div", "side");
+      var name = sideLabel(h, s);
+      card.appendChild(el("h3", null, "Side: " + name + (name !== s ? " (" + s + ")" : "")));
+      groups[s].forEach(function (p) {
+        var row = el("div", "p");
+        row.appendChild(el("span", "kind " + (p.kind === "agent" ? "agent" : ""), p.kind === "agent" ? "AI agent" : "person"));
+        var who = el("span", null, p.display_name || p.id);
+        row.appendChild(who);
+        card.appendChild(row);
+        var meta = [];
+        if (p.display_name) meta.push("id " + p.id);
+        if (p.on_behalf_of) {
+          var ob = h.participants.filter(function (q) { return isObj(q) && q.id === p.on_behalf_of; })[0];
+          meta.push("acts for " + (ob && ob.display_name ? ob.display_name : p.on_behalf_of));
+        }
+        if (p.public_key) meta.push("has a signing key");
+        if (meta.length) card.appendChild(el("div", "small", meta.join(" · ")));
+      });
+      box.appendChild(card);
+    });
+  }
+
+  function bodyText(body) {
+    if (typeof body === "string") return body;
+    if (!isObj(body)) return JSON.stringify(body);
+    var lines = [];
+    var preferred = ["text", "question", "summary", "note", "goal", "decision", "result", "question_for_human", "reason", "name"];
+    var used = {};
+    preferred.forEach(function (k) {
+      if (body[k] !== undefined && typeof body[k] !== "object") { lines.push(k === "text" ? String(body[k]) : k.replace(/_/g, " ") + ": " + body[k]); used[k] = true; }
+    });
+    Object.keys(body).forEach(function (k) {
+      if (used[k]) return;
+      var v = body[k];
+      lines.push(k.replace(/_/g, " ") + ": " + (typeof v === "string" ? v : JSON.stringify(v)));
+    });
+    return lines.join("\n");
+  }
+
+  function renderTimeline(record, result) {
+    var ol = $("timeline");
+    clear(ol);
+    var h = record.header;
+    var names = {};
+    h.participants.filter(isObj).forEach(function (p) { names[p.id] = p; });
+    var err = result.ok ? null : result.errors[0];
+    var events = Array.isArray(record.events) ? record.events : [];
+    var marked = false;
+    events.forEach(function (e, i) {
+      var li = el("li");
+      if (!isObj(e)) {
+        li.appendChild(el("div", "body", "Event at position " + (i + 1) + " is not an object."));
+        ol.appendChild(li);
+        return;
+      }
+      var isProblem = err && err.seq !== null && (e.seq === err.seq) && !marked;
+      if (isProblem) { li.className = "problem"; marked = true; }
+      if (err && err.seq !== null && typeof e.seq === "number" && e.seq > err.seq) li.className += " after";
+      var head = el("div", "ev-head");
+      head.appendChild(el("span", "seq", "#" + (e.seq !== undefined ? e.seq : "?")));
+      head.appendChild(el("span", "type", e.type));
+      var p = names[e.actor];
+      var actor = el("span", null, (p && p.display_name ? p.display_name : e.actor));
+      head.appendChild(actor);
+      head.appendChild(el("span", "kind " + (e.actor_kind === "agent" ? "agent" : ""), e.actor_kind === "agent" ? "AI agent" : "person"));
+      if (p && p.side) head.appendChild(el("span", "small", sideLabel(h, p.side)));
+      head.appendChild(el("span", "small", e.ts));
+      if (e.signature) head.appendChild(el("span", "small", "signed"));
+      if (isProblem) head.appendChild(el("span", "flag", "← " + err.kind.toUpperCase() + " found here"));
+      li.appendChild(head);
+      li.appendChild(el("div", "body", bodyText(e.body)));
+      if (isObj(e.disclosure) && e.disclosure.agent_involved === true) {
+        li.appendChild(el("span", "evlabel", "AI agent involved" + (e.disclosure.label ? ": " + e.disclosure.label : "")));
+      }
+      if (typeof e.hash === "string") li.appendChild(el("div", "small mono", e.hash));
+      ol.appendChild(li);
+    });
+    if (events.length === 0) ol.appendChild(el("li", "small", "No events."));
+    if (err && err.seq !== null && !marked) {
+      var note = el("li", "problem");
+      note.appendChild(el("span", "flag", err.kind.toUpperCase() + " at event " + err.seq + " (that event is not in this copy)"));
+      ol.appendChild(note);
+    }
+  }
+
+  function renderSeal(record) {
+    var s = $("seal");
+    clear(s);
+    if (!isObj(record.seal)) {
+      s.appendChild(el("div", null, "Not sealed. Events removed from the end cannot be detected."));
+      return;
+    }
+    var seal = record.seal;
+    s.appendChild(el("div", "mono", "final hash: " + seal.final_hash));
+    s.appendChild(el("div", "small", "covers " + seal.event_count + " event(s) · sealed at " + seal.sealed_at +
+      (seal.sealed_by ? " · sealed by " + seal.sealed_by : "") + (seal.signature ? " · signed" : " · not signed")));
+    s.appendChild(el("div", "small", "Compare this seal with the one the other side received. If they match, both sides are looking at the same record."));
+  }
+
+  async function show(text) {
+    var result;
+    try {
+      result = await V.verifyRecord(text);
+    } catch (e) {
+      result = { ok: false, errors: [{ seq: null, kind: "malformed", message: "Could not check this record: " + (e && e.message ? e.message : e) }], warnings: [], summary: {} };
+    }
+    var record = null;
+    try { record = V.parseJsonStrict(String(text).replace(/^\uFEFF/, "")); } catch (e) { record = null; }
+    $("result").classList.remove("hidden");
+    renderVerdict(result);
+    renderBanner(record, result);
+    var structured = isObj(record) && isObj(record.header) && Array.isArray(record.header.participants);
+    ["about", "sides", "timeline", "seal"].forEach(function (id) { $(id).parentNode.classList.toggle("hidden", !structured && id !== "about"); });
+    if (structured) {
+      renderAbout(record);
+      if (Array.isArray(record.events)) { renderTimeline(record, result); renderSeal(record); }
+      else { clear($("timeline")); clear($("seal")); }
+      renderSides(record);
+    } else {
+      clear($("about"));
+    }
+    $("raw").textContent = typeof text === "string" ? text : "";
+    globalThis.__tekhneaViewerResult = result;
+    document.title = verdictText(result) + " · agent-thread shared record";
+    return result;
+  }
+
+  $("file").addEventListener("change", function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    f.text().then(function (t) { $("loadmsg").textContent = f.name; return show(t); });
+  });
+  $("check").addEventListener("click", function () {
+    var t = $("paste").value;
+    if (t.trim()) show(t);
+  });
+
+  var embedded = $("embedded-record").textContent.trim();
+  if (embedded && embedded !== "EMBEDDED_RECORD_PLACEHOLDER" && embedded !== "null") {
+    show(embedded);
+    $("loadmsg").textContent = "Showing the record embedded in this file.";
+  }
+
+  globalThis.TekhneaViewer = { show: show };
+})();
+</script>
+</body>
+</html>
