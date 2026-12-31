@@ -43,7 +43,7 @@ A default PASS means the copy is **internally consistent**: the hash chain, any 
 - **If the record is sealed**, turns removed from the end, or added after sealing, are caught on that copy.
 - **If entries are signed**, each signed entry has a valid signature for the key used to check it. This identifies the signer only if you supplied and trust that key independently.
 - **If the handoff is external and an agent takes part**, the record carries a disclosure label saying an agent is involved. Removing the label breaks verification.
-- **`--require-seal`** (alias `--require-trusted-seal`) is stricter: PASS then means a seal is present, its hash matches, and its signature verifies against a key in `--trusted-keys` for the seal signer.
+- **`--require-seal`** (alias `--require-trusted-seal`) is stricter: PASS then means a seal is present, its hash matches, and its signature verifies against a key in `--trusted-keys` for the seal signer. `--require-seal` trusts any issuer listed in the trusted-keys file whose id matches the record's `sealed_by`.
 
 ### What a PASS does NOT guarantee
 
@@ -56,6 +56,7 @@ Please read this before relying on a record.
 - **Keys stored inside the record are only claims.** A forger can put their own keys in the header. Trust comes from knowing the keys independently.
 - **Signatures can be removed.** A record with its signatures stripped looks like an unsigned record. Use `--require-signatures` if you expect event signatures. Without trusted keys, `--require-signatures` only checks that every entry and the seal are signed with the keys inside the record. It prints a warning: a pass shows internal consistency, not who signed it.
 - **`--require-seal` without trusted keys is a usage error.** A seal that is only present, or only signed with a key taken from the record, does not stop a rewrite.
+- **`--require-seal` trusts every issuer in the trusted-keys file that matches `sealed_by`.** Keep that file limited to the issuers you actually trust for the record you are checking (for example, only `tekhnea` for Tekhnea exports). Do not merge unrelated issuers into one file.
 - **An unsealed record can lose entries from the end** without the checker noticing.
 - **It does not prove the content is true**, that the person approved it, or that the timestamps are accurate. A default PASS shows internal consistency, not that this is the record the other side sealed.
 - **It does not decide anything.** People still make decisions; the record just keeps an honest account of them.
@@ -122,7 +123,7 @@ tekhnea-verify [options] <record.json> [more.json ...]
 |---|---|
 | `--json` | Print the result as JSON |
 | `--seal <sha256:...>` | Compare against a seal fingerprint you got independently: `sha256:` followed by 64 lowercase hex characters. A malformed value exits with code 2 |
-| `--require-seal` | Fail unless a seal is present, its hash matches, and its signature verifies against a key in `--trusted-keys` for the seal signer. Requires `--trusted-keys` or `--trusted-key` (otherwise exit code 2). `--require-trusted-seal` is an alias |
+| `--require-seal` | Fail unless a seal is present, its hash matches, and its signature verifies against a key in `--trusted-keys` for the seal signer (`sealed_by`). Trusts any issuer in the trusted-keys file that matches `sealed_by`. Requires `--trusted-keys` or `--trusted-key` (otherwise exit code 2). `--require-trusted-seal` is an alias |
 | `--require-signatures` | Fail if any entry or the seal is unsigned. Combine with trusted keys to establish who signed |
 | `--trusted-keys <file>` | Check signatures against independently obtained public keys in a JSON file (same as the library's `trustedKeys`). See the key-file shapes below |
 | `--trusted-key <id=key>` | Trust one independently obtained public key for a participant. Repeat for more participants |
@@ -142,7 +143,7 @@ Legacy single-key shape (still accepted):
 }
 ```
 
-Rotated shape, with several keys per issuer. Match signatures by `kid` when the signature carries one. A `retired` key still verifies records signed before rotation:
+Rotated shape, with several keys per issuer. Match signatures by `kid` when the signature carries one. A `retired` key still verifies **any** record it signed, at any time, because this version has no time limit. Use `retired` only for normal rotation. If a key is compromised, **remove** it from the trusted-keys file; do not mark it retired. A future version may add `retired_at` / `notAfter` checks:
 
 ```json
 {
@@ -166,7 +167,7 @@ node dist/src/cli.js --require-signatures --trusted-key 'dana-agent=ed25519:<pub
 
 Both options can be repeated and combined. Each issuer may be listed only once. An empty, unreadable or invalid key list exits with code 2. Warnings are included in `warnings` when using `--json`.
 
-Trusted keys apply only to the issuer ids listed. A key filed under a different issuer id is not used for another participant's signature. Under `--require-seal`, if the seal signer has no trusted key, verification fails. Without `--require-seal`, if a trusted-key id matches no participant in the record, the CLI and the viewer warn and name that id. Such a key does not anchor the record, and the viewer does not show the record as confirmed by trusted keys. The CLI warns if other participants signed with keys taken from the record itself. Include every participant and use `--require-signatures` so that unsigned entries also fail.
+Trusted keys apply only to the issuer ids listed. A key filed under a different issuer id is not used for another participant's signature. Under `--require-seal`, the verifier trusts any issuer in the trusted-keys file that matches the record's `sealed_by`. If that signer has no trusted key, verification fails. Keep the file limited to the issuers you actually trust for that record (for example, only `tekhnea` for Tekhnea exports), and do not merge unrelated issuers into one file. Without `--require-seal`, if a trusted-key id matches no participant in the record, the CLI and the viewer warn and name that id. Such a key does not anchor the record, and the viewer does not show the record as confirmed by trusted keys. The CLI warns if other participants signed with keys taken from the record itself. Include every participant and use `--require-signatures` so that unsigned entries also fail.
 
 To try this with the published test vectors:
 

@@ -270,7 +270,7 @@ A verifier takes a record and optional inputs:
 
 - `expectedSeal`: a `final_hash` obtained independently. The record MUST be sealed with exactly this value. The CLI option `--seal` MUST be `sha256:` followed by 64 lowercase hexadecimal characters; any other value (including uppercase hex) is a usage error with exit code 2.
 - `trustedKeys`: public keys by issuer id, obtained independently. For this format the issuer id is the participant id that signed. Signatures are checked against these keys instead of the keys in the header, and an event by an issuer with a trusted key MUST be signed. Issuers without a trusted key are checked against the keys in the header.
-- `requireSeal`: the record MUST be sealed, the seal hash MUST match, and the seal signature MUST be present and verify against a trusted key for the seal signer (`sealed_by`). `requireSeal` REQUIRES `trustedKeys`. A trusted-keys entry filed under a different issuer id MUST NOT count as trusted for that seal.
+- `requireSeal`: the record MUST be sealed, the seal hash MUST match, and the seal signature MUST be present and verify against a trusted key for the seal signer (`sealed_by`). `requireSeal` REQUIRES `trustedKeys`. `--require-seal` trusts any issuer in the trusted-keys file that matches the record's `sealed_by`. A trusted-keys entry filed under a different issuer id MUST NOT count as trusted for that seal.
 - `requireSignatures`: fail if any event or the seal is unsigned. Without `trustedKeys`, this establishes only that the record is signed and internally consistent, not who signed it.
 
 The reference CLI passes `--trusted-keys <file>` and repeatable `--trusted-key <participant id>=<ed25519:public key>` to `trustedKeys`. The file MUST be a non-empty JSON object. Invalid trusted-key input is a usage or file error (exit code 2). `--require-seal` without `--trusted-keys` or `--trusted-key` is a usage error (exit code 2). `--require-trusted-seal` is an alias for `--require-seal`.
@@ -278,9 +278,11 @@ The reference CLI passes `--trusted-keys <file>` and repeatable `--trusted-key <
 Trusted-keys JSON shapes:
 
 1. **Legacy single-key** (still accepted): each issuer id maps to one `"ed25519:..."` public key string.
-2. **Rotated**: each issuer id maps to an object `{ "keys": [ ... ] }`, a list of key objects, or one key object. Each key object MUST have a key id (`kid`, or `key_id`) and a public key (`public_key`, or `key`). It MAY have `"status": "active"` or `"status": "retired"`, or `"retired": true`. Retired keys MUST still verify records signed with that key.
+2. **Rotated**: each issuer id maps to an object `{ "keys": [ ... ] }`, a list of key objects, or one key object. Each key object MUST have a key id (`kid`, or `key_id`) and a public key (`public_key`, or `key`). It MAY have `"status": "active"` or `"status": "retired"`, or `"retired": true`. A retired key MUST still verify **any** record it signed, at any time: this version has no time limit. `retired` is for normal rotation only. If a key is compromised, it MUST be removed from the trusted-keys file and MUST NOT be marked retired. A future version may add `retired_at` / `notAfter` checks.
 
 Keys are matched by issuer id first. If the signature has a `kid` and the issuer has named keys, the verifier MUST use that key id. If the signature has no `kid`, the verifier MAY try every key listed for that issuer, including retired keys. A key listed under a different issuer id MUST NOT be used.
+
+`--require-seal` trusts any issuer in the trusted-keys file that matches the record's `sealed_by`. Operators MUST keep a trusted-keys file limited to the issuers they actually trust for that record (for example, only `tekhnea` for Tekhnea exports) and MUST NOT merge unrelated issuers into one file.
 
 When `--require-signatures` is used without trusted keys, the CLI prints a warning. It also warns when a passing record contains signatures by participants for whom no trusted key was supplied. If a trusted-key id matches no participant in the record, the verifier adds a warning naming that id, unless `--require-seal` is set and the seal cannot be verified against a trusted key for the seal signer: that case MUST fail. An unmatched key does not anchor the record.
 
@@ -312,7 +314,8 @@ Classification is best-effort. A tamperer who changes several things at once may
 - **Keys in the header are claims.** A record carries the public keys it was signed with. A forger can put their own keys in the header and re-sign the entire record. Signatures establish who signed only if the checker knows which keys belong to which participants (`trustedKeys`, or the CLI options `--trusted-keys` and `--trusted-key`). An independently held seal (`--seal`) can also anchor the record's content.
 - **Signatures can be stripped** from an unsigned-looking record unless signatures are required. `--require-seal` requires the seal signature and checks it against trusted keys.
 - **A trusted-keys entry for the wrong issuer does not authenticate a seal.** Keys are bound to the issuer id. Under `--require-seal` that mismatch fails.
-- **Key rotation.** A trusted-keys file may list several keys per issuer, including retired keys, so records signed before rotation still verify. Match by key id when the signature carries one.
+- **`--require-seal` trusts any matching issuer in the file.** The verifier accepts a seal signed by any issuer listed in the trusted-keys file whose id equals `sealed_by`. Keep the file limited to the issuers you actually trust for that record (for example, only `tekhnea` for Tekhnea exports). Do not merge unrelated issuers into one file.
+- **Key rotation.** A trusted-keys file may list several keys per issuer, including retired keys. A retired key still verifies any record it signed, at any time, because there is no time limit yet. Use retired only for normal rotation. If a key is compromised, remove it from the trusted-keys file; do not mark it retired. A future version may add `retired_at` / `notAfter` checks. Match by key id when the signature carries one.
 - **Truncation** of an unsealed record cannot be detected from the record alone.
 - Describe the format as **tamper-evident**. It makes later changes detectable. It does not make a rewrite impossible.
 - **Timestamps** are claims by the writer. The chain proves order, not wall-clock time.
@@ -321,4 +324,4 @@ Classification is best-effort. A tamperer who changes several things at once may
 
 ## 11. Future versions
 
-The format identifier carries the version. Later versions may add co-signatures by the other side, countersignatures or receipts from a neutral log, and protocol messages for the multi-turn loop. Unknown fields inside the header, participants and events are preserved and hashed, so adding optional fields there does not change how existing fields are verified. Adding a new top-level field requires a new format version, because v0 verifiers reject unknown top-level fields.
+The format identifier carries the version. Later versions may add co-signatures by the other side, countersignatures or receipts from a neutral log, protocol messages for the multi-turn loop, and `retired_at` / `notAfter` checks on retired trusted keys. Unknown fields inside the header, participants and events are preserved and hashed, so adding optional fields there does not change how existing fields are verified. Adding a new top-level field requires a new format version, because v0 verifiers reject unknown top-level fields.
