@@ -86,7 +86,7 @@
     <details class="anchor" id="anchor" open>
       <summary><strong>Confirm who signed it (optional)</strong></summary>
       <p class="small">Without these, a PASS only shows the record is internally consistent. Anyone holding the file could rebuild it with different content and sign it with their own keys. To confirm who signed it, add keys or a seal that you received <em>separately</em> from the record, for example directly from the other side.</p>
-      <label for="keys">Trusted public keys (JSON mapping participant ids to <code>ed25519:</code> keys)</label>
+      <label for="keys">Trusted public keys (JSON mapping issuer / participant ids to <code>ed25519:</code> keys, or to a rotated key list)</label>
       <div class="row"><input type="file" id="keysfile" accept=".json,application/json"><span class="small">or paste them below</span></div>
       <textarea id="keys" placeholder='{"northwind-buyer-agent": "ed25519:...", "sam-reyes": "ed25519:..."}'></textarea>
       <label for="sealcheck">Seal you received separately (<code>sha256:</code> followed by 64 lowercase hex characters)</label>
@@ -106,9 +106,9 @@
   </div>
 
   <footer>
-    A PASS means nothing in this copy was changed after it was written. The record is tamper-evident:
-    someone holding the file could rebuild the whole history, so compare the seal with the copy or label the other side shared,
-    and trust signatures only for keys you know belong to the participants.
+    A PASS without a trusted, required seal only shows that this copy is internally consistent. The record is tamper-evident:
+    without a trusted seal whose signature you require, anyone holding the file can rewrite the record and it will still verify.
+    Compare the seal with the copy or label the other side shared, and trust signatures only for keys you know belong to the participants.
     Format <code>tekhnea.handoff/v0</code> · <a href="https://github.com/tekhnea/agent-thread">github.com/tekhnea/agent-thread</a>
   </footer>
 </main>
@@ -274,7 +274,7 @@
       var bits = [m.events + " event" + (m.events === 1 ? "" : "s"), m.sealed ? "sealed" : "not sealed",
         m.signed_events + " signed event" + (m.signed_events === 1 ? "" : "s") + (m.seal_signed ? ", signed seal" : "")];
       if (m.scope) bits.push(m.scope + " handoff");
-      s.appendChild(el("div", "msg", "Nothing in this copy was changed after it was written. " + bits.join(", ") + "."));
+      s.appendChild(el("div", "msg", (state === "anchored" ? "This copy matches the seal or trusted keys you supplied. " : "This copy is internally consistent, but without a trusted required seal anyone could rewrite it and it would still verify. ") + bits.join(", ") + "."));
     } else {
       result.errors.forEach(function (e) { s.appendChild(el("div", "msg", e.message)); });
     }
@@ -414,19 +414,16 @@
     if (keysText) {
       var data;
       try { data = V.parseJsonStrict(keysText.replace(/^\uFEFF/, "")); } catch (e) { out.error = "Trusted keys are not valid JSON: " + e.message; return out; }
-      if (!isObj(data) || Object.keys(data).length === 0) { out.error = "Trusted keys must be a non-empty JSON object mapping participant ids to ed25519: public keys."; return out; }
+      if (!isObj(data) || Object.keys(data).length === 0) { out.error = "Trusted keys must be a non-empty JSON object mapping issuer ids to ed25519: public keys."; return out; }
+      try {
+        V.normalizeTrustedKeys(data);
+      } catch (e) {
+        out.error = e && e.message ? e.message : "Trusted keys are invalid.";
+        return out;
+      }
       var keys = Object.create(null);
       var ids = Object.keys(data);
-      for (var i = 0; i < ids.length; i++) {
-        try {
-          if (typeof data[ids[i]] !== "string") throw new Error("bad");
-          V.decodePublicKey(data[ids[i]]);
-        } catch (e) {
-          out.error = "Trusted key for participant " + JSON.stringify(ids[i]) + " must be an ed25519: public key.";
-          return out;
-        }
-        keys[ids[i]] = data[ids[i]];
-      }
+      for (var i = 0; i < ids.length; i++) keys[ids[i]] = data[ids[i]];
       out.trustedKeys = keys;
       out.options.trustedKeys = keys;
     }

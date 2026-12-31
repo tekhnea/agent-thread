@@ -21,6 +21,7 @@ export {
   type SealOptions,
 } from "./record.js";
 export { verifyRecord } from "./verify.js";
+export { normalizeTrustedKeys, TrustedKeysError } from "./trusted-keys.js";
 export {
   renderLabel,
   labelOutboundText,

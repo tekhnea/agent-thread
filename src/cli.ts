@@ -5,8 +5,9 @@ import { fileURLToPath } from "node:url";
 import { renderShareBundle } from "./viewer-build.js";
 import { verifyRecord } from "./verify.js";
 import { parseJsonStrict } from "./canonical.js";
-import { decodePublicKey, encodePublicKey, isHash } from "./crypto.js";
-import type { VerifyResult } from "./types.js";
+import { isHash } from "./crypto.js";
+import { normalizeTrustedKeys, TrustedKeysError } from "./trusted-keys.js";
+import type { TrustedKeysInput, VerifyResult } from "./types.js";
 
 const VERSION = "0.1.0";
 
@@ -18,9 +19,14 @@ Usage:
 Options:
   --json                  Print the result as JSON
   --seal <sha256:...>     Expected seal final_hash, obtained independently (e.g. from the other side)
-  --require-seal          Fail if the record is not sealed
+  --require-seal          Fail unless a seal is present, its hash matches, and its signature
+                          verifies against a key in --trusted-keys. Requires --trusted-keys
+                          or --trusted-key. --require-trusted-seal is an alias.
+  --require-trusted-seal  Alias for --require-seal
   --require-signatures    Fail if any event or the seal is unsigned
-  --trusted-keys <file>   JSON object mapping participant ids to independently obtained ed25519: public keys
+  --trusted-keys <file>   Independently obtained public keys. Legacy form maps issuer
+                          (participant) ids to one ed25519: key. Rotated form lists several
+                          keys per issuer, each with a kid and optional status/retired marker
   --trusted-key <id=key>  Trust one independently obtained key, e.g. dana=ed25519:... (repeatable)
   --render                Write a standalone HTML share bundle with the record embedded
                           to standard output (one record): tekhnea-verify --render r.json > record.html
@@ -51,7 +57,7 @@ function parseArgs(argv: string[]): Args | string {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--json") a.json = true;
-    else if (arg === "--require-seal") a.requireSeal = true;
+    else if (arg === "--require-seal" || arg === "--require-trusted-seal") a.requireSeal = true;
     else if (arg === "--require-signatures") a.requireSignatures = true;
     else if (arg === "--render") a.render = true;
     else if (arg === "-h" || arg === "--help") a.help = true;
@@ -109,9 +115,9 @@ function describe(result: VerifyResult, file: string): string {
   return lines.join("\n");
 }
 
-function loadTrustedKeys(a: Args): Record<string, string> | undefined | string {
+function loadTrustedKeys(a: Args): TrustedKeysInput | undefined | string {
   if (a.trustedKeyFiles.length === 0 && a.trustedKeyArgs.length === 0) return undefined;
-  const keys: Record<string, string> = Object.create(null) as Record<string, string>;
+  const keys: TrustedKeysInput = Object.create(null) as TrustedKeysInput;
   const entries: [string, unknown][] = [];
   for (const file of a.trustedKeyFiles) {
     let bytes: Buffer;
@@ -133,22 +139,22 @@ function loadTrustedKeys(a: Args): Record<string, string> | undefined | string {
       return `trusted keys file ${file} is not valid JSON: ${(e as Error).message}`;
     }
     if (typeof data !== "object" || data === null || Array.isArray(data) || Object.keys(data).length === 0) {
-      return `trusted keys file ${file} must be a non-empty JSON object mapping participant ids to ed25519: public keys`;
+      return `trusted keys file ${file} must be a non-empty JSON object mapping issuer ids to ed25519: public keys`;
     }
     entries.push(...Object.entries(data));
   }
   entries.push(...a.trustedKeyArgs);
   for (const [id, key] of entries) {
-    if (id.length === 0) return "trusted keys must have a non-empty participant id";
+    if (id.length === 0) return "trusted keys must have a non-empty issuer id";
     if (Object.prototype.hasOwnProperty.call(keys, id)) {
-      return `trusted key for participant ${JSON.stringify(id)} was given more than once`;
+      return `trusted key for issuer ${JSON.stringify(id)} was given more than once`;
     }
-    try {
-      if (typeof key !== "string" || encodePublicKey(decodePublicKey(key)) !== key) throw new Error("invalid key");
-    } catch {
-      return `trusted key for participant ${JSON.stringify(id)} must be an ed25519: public key (32 bytes of base64url, no padding)`;
-    }
-    keys[id] = key as string;
+    keys[id] = key as TrustedKeysInput[string];
+  }
+  try {
+    normalizeTrustedKeys(keys);
+  } catch (e) {
+    return e instanceof TrustedKeysError ? e.message : `trusted keys are invalid: ${(e as Error).message}`;
   }
   return keys;
 }
@@ -182,6 +188,12 @@ export function main(argv: string[]): number {
   const trustedKeys = loadTrustedKeys(parsed);
   if (typeof trustedKeys === "string") {
     process.stderr.write(`tekhnea-verify: ${trustedKeys}\n`);
+    return 2;
+  }
+  if (parsed.requireSeal && trustedKeys === undefined) {
+    process.stderr.write(
+      "tekhnea-verify: --require-seal needs --trusted-keys or --trusted-key so the seal signature can be checked against a trusted key\n",
+    );
     return 2;
   }
   if (parsed.render) return render(parsed, trustedKeys);
@@ -239,7 +251,7 @@ export function main(argv: string[]): number {
 
 process.exitCode = main(process.argv.slice(2));
 
-function render(parsed: Args, trustedKeys: Record<string, string> | undefined): number {
+function render(parsed: Args, trustedKeys: TrustedKeysInput | undefined): number {
   if (parsed.files.length !== 1) {
     process.stderr.write("tekhnea-verify: --render takes exactly one record file\n");
     return 2;

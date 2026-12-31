@@ -1,6 +1,6 @@
 /*
  * Browser verifier for Tekhnea handoff record v0.
- * GENERATED from the compiled reference verifier (src/canonical.ts, src/verify.ts, src/record.ts)
+ * GENERATED from the compiled reference verifier (src/canonical.ts, src/trusted-keys.ts, src/verify.ts, src/record.ts)
  * by src/build-browser-verifier.ts. Do not edit by hand; run npm run viewer:build.
  * Hashing and Ed25519 use WebCrypto (viewer/webcrypto-shim.js).
  */
@@ -55,6 +55,18 @@ function decodePublicKey(encoded) {
     throw new Error("public key must be 32 bytes of base64url");
   }
   return bytes;
+}
+
+function bytesToB64url(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function encodePublicKey(decoded) {
+  const bytes = decoded instanceof Uint8Array ? decoded : decodePublicKey(decoded);
+  if (bytes.length !== 32) throw new Error("not an Ed25519 public key");
+  return PUBLIC_KEY_PREFIX + bytesToB64url(bytes);
 }
 
 let ed25519Supported = null;
@@ -375,6 +387,137 @@ function parseJsonStrict(text) {
     return result;
 }
 
+
+class TrustedKeysError extends Error {
+    name = "TrustedKeysError";
+}
+function isObj(v) {
+    return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function canonicalPublicKey(value, where) {
+    if (typeof value !== "string")
+        throw new TrustedKeysError(`${where} must be an ed25519: public key`);
+    try {
+        const encoded = encodePublicKey(decodePublicKey(value));
+        if (encoded !== value)
+            throw new Error("invalid key");
+        return encoded;
+    }
+    catch {
+        throw new TrustedKeysError(`${where} must be an ed25519: public key (32 bytes of base64url, no padding)`);
+    }
+}
+function statusOf(entry, where) {
+    if (entry.retired === true || entry.status === "retired") {
+        if (entry.status !== undefined && entry.status !== "retired") {
+            throw new TrustedKeysError(`${where}: status and retired disagree`);
+        }
+        return "retired";
+    }
+    if (entry.retired !== undefined && entry.retired !== false) {
+        throw new TrustedKeysError(`${where}: retired must be true or false`);
+    }
+    if (entry.status === undefined || entry.status === "active")
+        return "active";
+    throw new TrustedKeysError(`${where}: status must be "active" or "retired"`);
+}
+function kidOf(entry, where, required) {
+    const kid = entry.kid ?? entry.key_id;
+    if (kid === undefined) {
+        if (required)
+            throw new TrustedKeysError(`${where} needs a key id ('kid')`);
+        return null;
+    }
+    if (typeof kid !== "string" || kid.length === 0)
+        throw new TrustedKeysError(`${where}: kid must be a non-empty string`);
+    if (entry.kid !== undefined && entry.key_id !== undefined && entry.kid !== entry.key_id) {
+        throw new TrustedKeysError(`${where}: kid and key_id disagree`);
+    }
+    return kid;
+}
+function parseKeyEntry(value, where, requireKid) {
+    if (typeof value === "string") {
+        if (requireKid)
+            throw new TrustedKeysError(`${where} must be an object with kid and public_key`);
+        return { kid: null, public_key: canonicalPublicKey(value, where), status: "active" };
+    }
+    if (!isObj(value))
+        throw new TrustedKeysError(`${where} must be an ed25519: public key or a key object`);
+    const publicKey = value.public_key ?? value.key;
+    return {
+        kid: kidOf(value, where, requireKid),
+        public_key: canonicalPublicKey(publicKey, where),
+        status: statusOf(value, where),
+    };
+}
+function parseIssuerKeys(value, issuer) {
+    const where = `trusted key for issuer ${JSON.stringify(issuer)}`;
+    if (typeof value === "string")
+        return [parseKeyEntry(value, where, false)];
+    if (Array.isArray(value)) {
+        if (value.length === 0)
+            throw new TrustedKeysError(`${where} must list at least one key`);
+        return value.map((entry, i) => parseKeyEntry(entry, `${where}[${i}]`, true));
+    }
+    if (!isObj(value))
+        throw new TrustedKeysError(`${where} must be an ed25519: public key, a key object, or a list of keys`);
+    if (Array.isArray(value.keys)) {
+        if (value.keys.length === 0)
+            throw new TrustedKeysError(`${where} must list at least one key`);
+        return value.keys.map((entry, i) => parseKeyEntry(entry, `${where}.keys[${i}]`, true));
+    }
+    if (value.public_key !== undefined || value.key !== undefined || value.kid !== undefined || value.key_id !== undefined) {
+        return [parseKeyEntry(value, where, true)];
+    }
+    throw new TrustedKeysError(`${where} must be an ed25519: public key or an object with a 'keys' list`);
+}
+/** Parse and normalize a trusted-keys object. Throws TrustedKeysError on invalid input. */
+function normalizeTrustedKeys(input) {
+    if (!isObj(input) || Object.keys(input).length === 0) {
+        throw new TrustedKeysError("trusted keys must be a non-empty JSON object mapping issuer ids to keys");
+    }
+    const out = Object.create(null);
+    for (const [issuer, value] of Object.entries(input)) {
+        if (issuer.length === 0)
+            throw new TrustedKeysError("trusted keys must have a non-empty issuer id");
+        const keys = parseIssuerKeys(value, issuer);
+        const seenKids = new Set();
+        const seenKeys = new Set();
+        for (const key of keys) {
+            if (key.kid !== null) {
+                if (seenKids.has(key.kid)) {
+                    throw new TrustedKeysError(`trusted keys for issuer ${JSON.stringify(issuer)} repeat kid ${JSON.stringify(key.kid)}`);
+                }
+                seenKids.add(key.kid);
+            }
+            if (seenKeys.has(key.public_key)) {
+                throw new TrustedKeysError(`trusted keys for issuer ${JSON.stringify(issuer)} repeat the same public key`);
+            }
+            seenKeys.add(key.public_key);
+        }
+        out[issuer] = keys;
+    }
+    return out;
+}
+function trustedKeysIssuerIds(keys) {
+    return Object.keys(keys);
+}
+function lookupTrustedKeys(keys, issuer, kid) {
+    if (!Object.prototype.hasOwnProperty.call(keys, issuer))
+        return { keys: [] };
+    const all = keys[issuer];
+    if (kid === undefined)
+        return { keys: all };
+    const named = all.filter((k) => k.kid !== null);
+    if (named.length === 0)
+        return { keys: all };
+    const matched = named.filter((k) => k.kid === kid);
+    if (matched.length === 0) {
+        return { keys: [], problem: `no trusted key with kid ${JSON.stringify(kid)} for issuer ${JSON.stringify(issuer)}` };
+    }
+    return { keys: matched };
+}
+
 async function headerHash(header) {
     return await hashCanonical(header);
 }
@@ -480,10 +623,20 @@ async function verifyRecord(input, options = {}) {
             return ctx.result();
         }
     }
+    let normalizedKeys;
+    if (options.trustedKeys !== undefined) {
+        try {
+            normalizedKeys = normalizeTrustedKeys(options.trustedKeys);
+        }
+        catch (e) {
+            ctx.fail("malformed", null, e instanceof TrustedKeysError ? e.message + "." : `Trusted keys are invalid: ${e.message}`);
+            return ctx.result();
+        }
+    }
     try {
         if (isObj(record) && typeof input !== "string" && !(input instanceof Uint8Array))
             checkJsonDepth(record);
-        await verifyInner(record, options, ctx);
+        await verifyInner(record, options, ctx, normalizedKeys);
     }
     catch (e) {
         if (e instanceof CanonicalizationError && e.message.startsWith("JSON nesting is too deep")) {
@@ -506,7 +659,7 @@ async function verifyRecord(input, options = {}) {
     }
     return ctx.result();
 }
-async function verifyInner(record, options, ctx) {
+async function verifyInner(record, options, ctx, trustedKeys) {
     // ---- Record shape
     if (!isObj(record)) {
         ctx.fail("malformed", null, "Record must be a JSON object with 'header' and 'events'.");
@@ -619,7 +772,7 @@ async function verifyInner(record, options, ctx) {
             return;
         }
         // signature
-        if (!await checkEventSignature(ev, participants, options, ctx))
+        if (!await checkEventSignature(ev, participants, options, ctx, trustedKeys))
             return;
         prevHash = ev.hash;
     }
@@ -640,7 +793,11 @@ async function verifyInner(record, options, ctx) {
                 `${short(prevHash)} of the ${n} event(s) present, although the event count matches. The seal or the record was altered.`);
             return;
         }
-        if (!await checkSealSignature(seal, participants, options, ctx))
+        if (options.requireSeal && trustedKeys === undefined) {
+            ctx.fail("bad_signature", null, "A required seal must be signed and verified against trusted keys. Pass trustedKeys (or --trusted-keys) with the seal signer's independently obtained public key.");
+            return;
+        }
+        if (!await checkSealSignature(seal, participants, options, ctx, trustedKeys))
             return;
     }
     else {
@@ -815,24 +972,43 @@ function checkEventShape(e, participants) {
         }
     }
     if (e.signature !== undefined) {
-        const s = e.signature;
-        if (!isObj(s) || s.alg !== "ed25519" || !isNonEmptyString(s.by) || typeof s.sig !== "string") {
-            return "'signature' must be {alg: 'ed25519', by, sig}.";
-        }
+        const problem = checkSignatureShape(e.signature);
+        if (problem)
+            return problem;
     }
     return null;
 }
-function keyFor(id, participants, options) {
-    if (options.trustedKeys && Object.prototype.hasOwnProperty.call(options.trustedKeys, id)) {
-        return { key: options.trustedKeys[id], trusted: true };
+function checkSignatureShape(s) {
+    if (!isObj(s) || s.alg !== "ed25519" || !isNonEmptyString(s.by) || typeof s.sig !== "string") {
+        return "'signature' must be {alg: 'ed25519', by, sig}.";
     }
-    return { key: participants.get(id)?.public_key, trusted: false };
+    if (s.kid !== undefined && !isNonEmptyString(s.kid))
+        return "'signature.kid' must be a non-empty string.";
+    return null;
 }
-async function checkEventSignature(ev, participants, options, ctx) {
+function resolveKeys(id, kid, participants, trustedKeys) {
+    if (trustedKeys && Object.prototype.hasOwnProperty.call(trustedKeys, id)) {
+        const found = lookupTrustedKeys(trustedKeys, id, kid);
+        return { keys: found.keys, trusted: true, ...(found.problem !== undefined ? { problem: found.problem } : {}) };
+    }
+    const headerKey = participants.get(id)?.public_key;
+    return {
+        keys: headerKey === undefined ? [] : [{ kid: null, public_key: headerKey, status: "active" }],
+        trusted: false,
+    };
+}
+async function matchSignature(candidates, bytes, sig) {
+    for (const candidate of candidates) {
+        if (await verifyBytes(candidate.public_key, bytes, sig.sig))
+            return candidate;
+    }
+    return undefined;
+}
+async function checkEventSignature(ev, participants, options, ctx, trustedKeys) {
     const sig = ev.signature;
-    const { key, trusted } = keyFor(ev.actor, participants, options);
+    const resolved = resolveKeys(ev.actor, sig?.kid, participants, trustedKeys);
     if (sig === undefined) {
-        if (options.requireSignatures || (trusted && key !== undefined)) {
+        if (options.requireSignatures || (resolved.trusted && resolved.keys.length > 0)) {
             ctx.fail("bad_signature", ev.seq, `Event ${ev.seq} (${ev.type} by ${ev.actor}) is not signed, but a signature is required.`);
             return false;
         }
@@ -842,15 +1018,24 @@ async function checkEventSignature(ev, participants, options, ctx) {
         ctx.fail("bad_signature", ev.seq, `Event ${ev.seq} is signed by ${sig.by}, but its actor is ${ev.actor}.`);
         return false;
     }
-    if (key === undefined) {
+    if (resolved.problem) {
+        ctx.fail("bad_signature", ev.seq, `Event ${ev.seq}: ${resolved.problem}.`);
+        return false;
+    }
+    if (resolved.keys.length === 0) {
         ctx.fail("bad_signature", ev.seq, `Event ${ev.seq} is signed by ${ev.actor}, but no public key for ${ev.actor} is available.`);
         return false;
     }
-    if (trusted && participants.get(ev.actor)?.public_key !== undefined && participants.get(ev.actor)?.public_key !== key) {
+    const headerKey = participants.get(ev.actor)?.public_key;
+    if (resolved.trusted && headerKey !== undefined && !resolved.keys.some((k) => k.public_key === headerKey)) {
         ctx.fail("bad_signature", ev.seq, `Event ${ev.seq}: the public key for ${ev.actor} in the header differs from the trusted key.`);
         return false;
     }
-    if (!await verifyBytes(key, eventSigningBytes(ev.hash), sig.sig)) {
+    const candidates = resolved.trusted && headerKey !== undefined
+        ? resolved.keys.filter((k) => k.public_key === headerKey)
+        : resolved.keys;
+    const matched = await matchSignature(candidates, eventSigningBytes(ev.hash), sig);
+    if (!matched) {
         ctx.fail("bad_signature", ev.seq, `Event ${ev.seq} (${ev.type} by ${ev.actor}) has an invalid signature: it was not signed by ${ev.actor}'s key, or was changed after signing.`);
         return false;
     }
@@ -868,18 +1053,19 @@ function checkSealShape(s) {
     if (s.sealed_by !== undefined && !isNonEmptyString(s.sealed_by))
         return "'sealed_by' must be a non-empty string.";
     if (s.signature !== undefined) {
-        const g = s.signature;
-        if (!isObj(g) || g.alg !== "ed25519" || !isNonEmptyString(g.by) || typeof g.sig !== "string") {
-            return "'signature' must be {alg: 'ed25519', by, sig}.";
-        }
+        const problem = checkSignatureShape(s.signature);
+        if (problem)
+            return problem;
     }
     return null;
 }
-async function checkSealSignature(seal, participants, options, ctx) {
+async function checkSealSignature(seal, participants, options, ctx, trustedKeys) {
     const sig = seal.signature;
     if (sig === undefined) {
-        if (options.requireSignatures) {
-            ctx.fail("bad_signature", null, "Seal is not signed, but signatures are required.");
+        if (options.requireSignatures || options.requireSeal) {
+            ctx.fail("bad_signature", null, options.requireSeal
+                ? "Seal is not signed, but --require-seal needs a seal signature that verifies against a trusted key."
+                : "Seal is not signed, but signatures are required.");
             return false;
         }
         return true;
@@ -892,16 +1078,30 @@ async function checkSealSignature(seal, participants, options, ctx) {
         ctx.fail("bad_signature", null, `Seal signer ${seal.sealed_by} is not a participant.`);
         return false;
     }
-    const { key, trusted } = keyFor(seal.sealed_by, participants, options);
-    if (key === undefined) {
+    const resolved = resolveKeys(seal.sealed_by, sig.kid, participants, trustedKeys);
+    if (options.requireSeal && !resolved.trusted) {
+        ctx.fail("bad_signature", null, `Seal is signed by ${seal.sealed_by}, but no trusted key was given for that issuer. ` +
+            "A trusted-keys entry for a different issuer id does not make this seal trusted.");
+        return false;
+    }
+    if (resolved.problem) {
+        ctx.fail("bad_signature", null, `Seal: ${resolved.problem}.`);
+        return false;
+    }
+    if (resolved.keys.length === 0) {
         ctx.fail("bad_signature", null, `Seal is signed by ${seal.sealed_by}, but no public key for that participant is available.`);
         return false;
     }
-    if (trusted && participants.get(seal.sealed_by)?.public_key !== undefined && participants.get(seal.sealed_by)?.public_key !== key) {
+    const headerKey = participants.get(seal.sealed_by)?.public_key;
+    if (resolved.trusted && headerKey !== undefined && !resolved.keys.some((k) => k.public_key === headerKey)) {
         ctx.fail("bad_signature", null, `Seal: the public key for ${seal.sealed_by} in the header differs from the trusted key.`);
         return false;
     }
-    if (!await verifyBytes(key, sealSigningBytes(seal), sig.sig)) {
+    const candidates = resolved.trusted && headerKey !== undefined
+        ? resolved.keys.filter((k) => k.public_key === headerKey)
+        : resolved.keys;
+    const matched = await matchSignature(candidates, sealSigningBytes(seal), sig);
+    if (!matched) {
         ctx.fail("bad_signature", null, `Seal has an invalid signature: it was not signed by ${seal.sealed_by}'s key, or was changed after signing.`);
         return false;
     }
@@ -909,5 +1109,5 @@ async function checkSealSignature(seal, participants, options, ctx) {
     return true;
 }
 
-root.TekhneaVerifier = { verifyRecord: verifyRecord, parseJsonStrict: parseJsonStrict, canonicalize: canonicalize, effectiveScope: effectiveScope, isHash: isHash, decodePublicKey: decodePublicKey, supportsEd25519: supportsEd25519, MAX_JSON_DEPTH: MAX_JSON_DEPTH };
+root.TekhneaVerifier = { verifyRecord: verifyRecord, parseJsonStrict: parseJsonStrict, canonicalize: canonicalize, effectiveScope: effectiveScope, isHash: isHash, decodePublicKey: decodePublicKey, normalizeTrustedKeys: normalizeTrustedKeys, supportsEd25519: supportsEd25519, MAX_JSON_DEPTH: MAX_JSON_DEPTH };
 })(typeof globalThis !== "undefined" ? globalThis : this);

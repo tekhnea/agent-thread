@@ -46,6 +46,18 @@ function decodePublicKey(encoded) {
   return bytes;
 }
 
+function bytesToB64url(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function encodePublicKey(decoded) {
+  const bytes = decoded instanceof Uint8Array ? decoded : decodePublicKey(decoded);
+  if (bytes.length !== 32) throw new Error("not an Ed25519 public key");
+  return PUBLIC_KEY_PREFIX + bytesToB64url(bytes);
+}
+
 let ed25519Supported = null;
 async function supportsEd25519() {
   if (ed25519Supported !== null) return ed25519Supported;
