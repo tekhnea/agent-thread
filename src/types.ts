@@ -71,7 +71,41 @@ export interface Signature {
   by: string;
   /** base64url (no padding) of the 64-byte signature. */
   sig: string;
+  /** Optional key id. When present, a multi-key trusted-keys entry is matched by this id. */
+  kid?: string;
 }
+
+export type TrustedKeyStatus = "active" | "retired";
+
+/** One public key belonging to an issuer, as stored in a rotated trusted-keys file. */
+export interface TrustedKeyEntry {
+  /** Key id. Also accepted as `key_id`. */
+  kid?: string;
+  key_id?: string;
+  /** "ed25519:" public key. Also accepted as `key`. */
+  public_key?: string;
+  key?: string;
+  /** Retired keys still verify old records. Default "active". */
+  status?: TrustedKeyStatus;
+  retired?: boolean;
+}
+
+/**
+ * Trusted keys for one issuer. The legacy form is a single "ed25519:" public key string.
+ * The rotated form is a list of keys, a `{ keys: [...] }` object, or one key object with a kid.
+ */
+export type TrustedIssuerKeys = string | TrustedKeyEntry | TrustedKeyEntry[] | { keys: TrustedKeyEntry[] };
+
+/** Issuer id -> one key or a rotated key set. Issuer ids are participant ids for this format. */
+export type TrustedKeysInput = Record<string, TrustedIssuerKeys>;
+
+export interface NormalizedTrustedKey {
+  kid: string | null;
+  public_key: string;
+  status: TrustedKeyStatus;
+}
+
+export type NormalizedTrustedKeys = Record<string, NormalizedTrustedKey[]>;
 
 export interface HandoffEvent {
   /** 1-based, contiguous. */
@@ -153,12 +187,18 @@ export interface VerifyOptions {
    */
   expectedSeal?: string;
   /**
-   * Trusted public keys by participant id ("ed25519:..."). If given, signatures are
-   * checked against these keys instead of the keys embedded in the header, and every
-   * event by a listed participant must be signed.
+   * Trusted public keys by issuer / participant id. The legacy form maps each id to one
+   * "ed25519:..." string. The rotated form maps each id to several keys with key ids and
+   * an optional retired marker. If given, signatures are checked against these keys
+   * instead of the keys embedded in the header, and every event by a listed issuer
+   * must be signed.
    */
-  trustedKeys?: Record<string, string>;
-  /** If true, an unsealed record fails (kind "truncated"). Default false. */
+  trustedKeys?: TrustedKeysInput;
+  /**
+   * If true, the record must be sealed, the seal hash must match, and the seal
+   * signature must be present and verify against a trusted key for the seal signer.
+   * Requires trustedKeys. Default false.
+   */
   requireSeal?: boolean;
   /** If true, every event must carry a valid signature. Default false. */
   requireSignatures?: boolean;

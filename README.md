@@ -38,22 +38,26 @@ FAIL  examples/tampered-edited-message.json
 
 ### What a PASS guarantees
 
-- **Nothing in the record was changed after it was written**, unless the whole record was rebuilt (see below). Edited text, changed authors or timestamps, removed turns, swapped turns, and pasted-in turns all break the chain.
-- **If the record is sealed**, turns removed from the end, or added after sealing, are caught too.
-- **If entries are signed**, each signed entry has a valid signature for that participant's public key, and can't be changed without breaking the signature. This identifies the signer only if you supplied and trust that key independently.
+A default PASS means the copy is **internally consistent**: the hash chain, any present signatures, and any present seal line up. The record is **tamper-evident**. Edited text, changed authors or timestamps, removed turns, swapped turns, and pasted-in turns break the chain of *that* copy.
+
+- **If the record is sealed**, turns removed from the end, or added after sealing, are caught on that copy.
+- **If entries are signed**, each signed entry has a valid signature for the key used to check it. This identifies the signer only if you supplied and trust that key independently.
 - **If the handoff is external and an agent takes part**, the record carries a disclosure label saying an agent is involved. Removing the label breaks verification.
+- **`--require-seal`** (alias `--require-trusted-seal`) is stricter: PASS then means a seal is present, its hash matches, and its signature verifies against a key in `--trusted-keys` for the seal signer.
 
 ### What a PASS does NOT guarantee
 
 Please read this before relying on a record.
 
-- **A hash chain alone does not stop someone rewriting the whole record from scratch.** Anyone who has the file can write a new history, recompute every fingerprint, and add a new seal. That forgery passes on its own. To rule it out you need one of:
-  - **signatures** checked against keys you already know belong to the participants (`--trusted-keys keys.json` on the command line, or `trustedKeys` in the library), or
+- **Without a trusted, required seal, anyone can rewrite a record and it will still verify.** A hash chain alone does not stop someone rewriting the whole record from scratch. Anyone who has the file can write a new history, recompute every fingerprint, strip signatures, and add a new seal. That forgery passes a default check. To rule it out you need one of:
+  - **`--require-seal` with trusted keys**, so the seal signature must verify against a key you already trust, or
+  - **signatures** checked against keys you already know belong to the participants (`--trusted-keys keys.json` on the command line, or `trustedKeys` in the library), together with `--require-signatures`, or
   - **the seal shared separately**: each side keeps its own copy of the final fingerprint, or it is sent by email or published somewhere neither side controls, and then compared (`--seal sha256:...`).
 - **Keys stored inside the record are only claims.** A forger can put their own keys in the header. Trust comes from knowing the keys independently.
-- **Signatures can be removed.** A record with its signatures stripped looks like an unsigned record. Use `--require-signatures` if you expect signatures. Without trusted keys, `--require-signatures` only checks that every entry and the seal are signed with the keys inside the record. It prints a warning: a pass shows internal consistency, not who signed it.
-- **An unsealed record can lose entries from the end** without the checker noticing. Use `--require-seal` if you expect a seal.
-- **It does not prove the content is true**, that the person approved it, or that the timestamps are accurate. It proves the record is the one that was written.
+- **Signatures can be removed.** A record with its signatures stripped looks like an unsigned record. Use `--require-signatures` if you expect event signatures. Without trusted keys, `--require-signatures` only checks that every entry and the seal are signed with the keys inside the record. It prints a warning: a pass shows internal consistency, not who signed it.
+- **`--require-seal` without trusted keys is a usage error.** A seal that is only present, or only signed with a key taken from the record, does not stop a rewrite.
+- **An unsealed record can lose entries from the end** without the checker noticing.
+- **It does not prove the content is true**, that the person approved it, or that the timestamps are accurate. A default PASS shows internal consistency, not that this is the record the other side sealed.
 - **It does not decide anything.** People still make decisions; the record just keeps an honest account of them.
 
 ## Install
@@ -118,9 +122,9 @@ tekhnea-verify [options] <record.json> [more.json ...]
 |---|---|
 | `--json` | Print the result as JSON |
 | `--seal <sha256:...>` | Compare against a seal fingerprint you got independently: `sha256:` followed by 64 lowercase hex characters. A malformed value exits with code 2 |
-| `--require-seal` | Fail if the record is not sealed |
+| `--require-seal` | Fail unless a seal is present, its hash matches, and its signature verifies against a key in `--trusted-keys` for the seal signer. Requires `--trusted-keys` or `--trusted-key` (otherwise exit code 2). `--require-trusted-seal` is an alias |
 | `--require-signatures` | Fail if any entry or the seal is unsigned. Combine with trusted keys to establish who signed |
-| `--trusted-keys <file>` | Check signatures against independently obtained public keys in a JSON file (same as the library's `trustedKeys`) |
+| `--trusted-keys <file>` | Check signatures against independently obtained public keys in a JSON file (same as the library's `trustedKeys`). See the key-file shapes below |
 | `--trusted-key <id=key>` | Trust one independently obtained public key for a participant. Repeat for more participants |
 | `--render` | Write a standalone HTML share bundle with the record embedded (one record) |
 
@@ -128,7 +132,9 @@ Exit codes: `0` PASS, `1` FAIL, `2` usage error or unreadable file. Use `-` to r
 
 ### Checking who signed
 
-Create `trusted.json` with the public keys you received independently from the participants. Do not copy the keys from the record you are checking.
+Create `trusted.json` with the public keys you received independently from the participants. Do not copy the keys from the record you are checking. Issuer ids are the participant ids that sign events and the seal.
+
+Legacy single-key shape (still accepted):
 
 ```json
 {
@@ -136,15 +142,31 @@ Create `trusted.json` with the public keys you received independently from the p
 }
 ```
 
+Rotated shape, with several keys per issuer. Match signatures by `kid` when the signature carries one. A `retired` key still verifies records signed before rotation:
+
+```json
+{
+  "dana-agent": {
+    "keys": [
+      { "kid": "dana-2026", "public_key": "ed25519:<current key>", "status": "active" },
+      { "kid": "dana-2025", "public_key": "ed25519:<previous key>", "status": "retired" }
+    ]
+  }
+}
+```
+
+A list of those key objects, or a single `{ "kid", "public_key", "status" }` object, is also accepted. `key_id` is accepted as an alias for `kid`, `key` as an alias for `public_key`, and `"retired": true` as an alias for `"status": "retired"`.
+
 ```bash
+node dist/src/cli.js --require-seal --trusted-keys trusted.json record.json
 node dist/src/cli.js --require-signatures --trusted-keys trusted.json record.json
 # or give keys directly:
 node dist/src/cli.js --require-signatures --trusted-key 'dana-agent=ed25519:<public key>' record.json
 ```
 
-Both options can be repeated and combined. Each participant may be listed only once. An empty, unreadable or invalid key list exits with code 2. Warnings are included in `warnings` when using `--json`.
+Both options can be repeated and combined. Each issuer may be listed only once. An empty, unreadable or invalid key list exits with code 2. Warnings are included in `warnings` when using `--json`.
 
-Trusted keys apply only to the participants listed. If a trusted-key id matches no participant in the record, the CLI and the viewer both warn and name that id. Such a key does not anchor the record, and the viewer does not show the record as confirmed by trusted keys. The CLI warns if other participants signed with keys taken from the record itself. Include every participant and use `--require-signatures` so that unsigned entries and an unsigned seal also fail.
+Trusted keys apply only to the issuer ids listed. A key filed under a different issuer id is not used for another participant's signature. Under `--require-seal`, if the seal signer has no trusted key, verification fails. Without `--require-seal`, if a trusted-key id matches no participant in the record, the CLI and the viewer warn and name that id. Such a key does not anchor the record, and the viewer does not show the record as confirmed by trusted keys. The CLI warns if other participants signed with keys taken from the record itself. Include every participant and use `--require-signatures` so that unsigned entries also fail.
 
 To try this with the published test vectors:
 
@@ -183,6 +205,7 @@ record = appendEvent(record, { type: "escalation", actor: "dana-agent", body: { 
 record = sealRecord(record, { sealed_by: "dana-agent", privateKey: buyer.privateKeyPem });
 
 const result = verifyRecord(record /*, { expectedSeal, trustedKeys, requireSeal, requireSignatures } */);
+// requireSeal needs trustedKeys and a seal signature that verifies against the seal signer's trusted key.
 // { ok: boolean, errors: [{ seq, kind, message }], warnings: string[], summary: {...} }
 ```
 
@@ -232,7 +255,7 @@ checkOutboundLabel(record, out.text); // { ok: true, missing: [] }
 
 [viewer/index.html](viewer/index.html) is a single static HTML file. Open it in a browser, then choose or paste a record JSON. It checks the record in the browser with WebCrypto (SHA-256 and Ed25519), uploads nothing, and shows the disclosure banner, the verdict (PASS, or the failure code and event), the participants by side, the timeline and the seal. Its results match `tekhnea-verify` on every [test vector](test-vectors/), including the attacker re-signed record and the edge cases. The browser verifier is generated from the same source as the command-line verifier (`npm run viewer:build`), and the tests fail if the two drift apart.
 
-By itself, the viewer checks internal consistency only. A PASS without anything to compare against is shown in amber as **PASS (consistency only)**, with this note next to the verdict: "Checked for internal consistency only. Add the other side's keys or the seal you were given to confirm who signed it." Under **Confirm who signed it**, you can paste or load trusted public keys (the same JSON format as `test-vectors/trusted-keys.test-only.json`, and as `--trusted-keys`) and paste a seal you received separately. A PASS confirmed that way is shown in green as **PASS (confirmed with ...)**. With the trusted keys, the attacker re-signed record fails with `BAD_SIGNATURE at event 1`. A seal that does not match fails, and a malformed seal is reported as an input error.
+By itself, the viewer checks internal consistency only. A PASS without anything to compare against is shown in amber as **PASS (consistency only)**, with this note next to the verdict: "Checked for internal consistency only. Add the other side's keys or the seal you were given to confirm who signed it." Without a trusted, required seal, anyone can rewrite a record and it will still verify. Under **Confirm who signed it**, you can paste or load trusted public keys (the same JSON format as `test-vectors/trusted-keys.test-only.json`, the rotated key-list format, and `--trusted-keys`) and paste a seal you received separately. A PASS confirmed that way is shown in green as **PASS (confirmed with ...)**. With the trusted keys, the attacker re-signed record fails with `BAD_SIGNATURE at event 1`. A seal that does not match fails, and a malformed seal is reported as an input error.
 
 To send both sides the same file, export a share bundle with the record embedded:
 

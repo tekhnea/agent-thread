@@ -27,6 +27,7 @@ const ASYNC = new Set([
   "headerHash",
   "computeEventHash",
   "verifyBytes",
+  "matchSignature",
   "checkEventSignature",
   "checkSealSignature",
   "verifyInner",
@@ -107,12 +108,13 @@ export function generateBrowserVerifier(): string {
   const shim = readFileSync(join(root, "viewer", "webcrypto-shim.js"), "utf8");
   const record = extractFunctions(read("record.js"), ["headerHash", "computeEventHash", "effectiveScope"], "record.js");
   const canonical = stripModules(read("canonical.js"), "canonical.js");
+  const trustedKeys = stripModules(read("trusted-keys.js"), "trusted-keys.js");
   const verify = stripModules(read("verify.js"), "verify.js");
-  const body = makeAsync([types, prefix, shim, canonical, record, verify].join("\n"));
+  const body = makeAsync([types, prefix, shim, canonical, trustedKeys, record, verify].join("\n"));
   const header =
     "/*\n" +
     " * Browser verifier for Tekhnea handoff record v0.\n" +
-    " * GENERATED from the compiled reference verifier (src/canonical.ts, src/verify.ts, src/record.ts)\n" +
+    " * GENERATED from the compiled reference verifier (src/canonical.ts, src/trusted-keys.ts, src/verify.ts, src/record.ts)\n" +
     " * by src/build-browser-verifier.ts. Do not edit by hand; run npm run viewer:build.\n" +
     " * Hashing and Ed25519 use WebCrypto (viewer/webcrypto-shim.js).\n" +
     " */\n";
@@ -120,7 +122,7 @@ export function generateBrowserVerifier(): string {
     header +
     "(function (root) {\n\"use strict\";\n" +
     body +
-    "\nroot.TekhneaVerifier = { verifyRecord: verifyRecord, parseJsonStrict: parseJsonStrict, canonicalize: canonicalize, effectiveScope: effectiveScope, isHash: isHash, decodePublicKey: decodePublicKey, supportsEd25519: supportsEd25519, MAX_JSON_DEPTH: MAX_JSON_DEPTH };\n" +
+    "\nroot.TekhneaVerifier = { verifyRecord: verifyRecord, parseJsonStrict: parseJsonStrict, canonicalize: canonicalize, effectiveScope: effectiveScope, isHash: isHash, decodePublicKey: decodePublicKey, normalizeTrustedKeys: normalizeTrustedKeys, supportsEd25519: supportsEd25519, MAX_JSON_DEPTH: MAX_JSON_DEPTH };\n" +
     "})(typeof globalThis !== \"undefined\" ? globalThis : this);\n"
   );
 }
